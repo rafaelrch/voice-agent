@@ -1,0 +1,58 @@
+# ==========================================================
+# .gitignore: o que o git NUNCA deve rastrear.
+# Comentários só funcionam no início da linha.
+# Padrões sem "/" no começo valem para qualquer subpasta
+# (ex.: "node_modules/" ignora frontend/node_modules também).
+# ==========================================================
+
+# --- Sistema operacional e editor ---------------------------
+# Metadados que o Finder do macOS cria em toda pasta.
+.DS_Store
+# Configurações pessoais do VS Code, exceto a lista de extensões recomendadas.
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# --- Segredos -------------------------------------------------
+# Qualquer .env (e variações como .env.local) fica de fora.
+.env
+.env.*
+# O "!" desfaz a regra acima: o exemplo SEM valores deve ir para o git.
+!.env.example
+
+# --- Python (backend) ----------------------------------------
+# Ambiente virtual que o uv cria.
+.venv/
+# Bytecode compilado pelo Python.
+__pycache__/
+*.py[cod]
+# Caches de ferramentas (pytest, ruff, mypy) e relatórios de cobertura.
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- Node / Next.js (frontend) -------------------------------
+# Dependências instaladas (recriadas com npm install).
+node_modules/
+# Build do Next.js.
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+
+# --- Supabase (banco) ----------------------------------------
+# Arquivos temporários do CLI local. As migrações em si DEVEM ir para o git.
+.branches/
+.temp/
+
+# --- Logs ------------------------------------------------------
+*.log
+npm-debug.log*
+
+# --- Áudios de teste (Fase 4) ---------------------------------
+# Gravações de microfone podem ser grandes e conter sua voz.
+*.wav
+*.mp3
