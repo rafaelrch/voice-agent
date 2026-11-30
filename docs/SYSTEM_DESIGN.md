@@ -266,7 +266,7 @@ Isso se chama ADR (Architecture Decision Record) e é exatamente o que você vai
 
 | # | Decisão | Escolha | Por quê |
 |---|---|---|---|
-| 1 | Provedor de STT | | |
+| 1 | Provedor de STT | STT com streaming (Deepgram, a confirmar na Fase 4); Whisper descartado para a conversa | [Spike](../experiments/whisper/README.md): Whisper `small` local acertou tudo, mas só começa após o fim da fala e levou 1,5–2,2 s, o que estoura o orçamento de ~1 s (STT + LLM + TTS); `base` trocou "amanhã" por "a manhã" (erro de data) |
 | 2 | Provedor de LLM | | |
 | 3 | Provedor de TTS | | |
 | 4 | Como acessar o banco no Python | | |
