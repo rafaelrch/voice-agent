@@ -1,0 +1,10 @@
+[project]
+name = "whisper-spike"
+version = "0.1.0"
+description = "Spike: medir latência e qualidade do Whisper local como STT"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "ipykernel>=7.4.0",
+    "openai-whisper>=20250625",
+]
