@@ -20,3 +20,12 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.2.0",
 ]
+
+# Configuração do pytest.
+[tool.pytest.ini_options]
+# Onde procurar os testes (assim "uv run pytest" funciona sem argumentos).
+testpaths = ["tests"]
+# Coloca a pasta src/ no caminho de import do Python durante os testes.
+# Isso faz "import voice_agent" funcionar sem depender dos arquivos .pth do .venv,
+# que o macOS às vezes marca como ocultos (e o Python 3.14 ignora arquivos ocultos).
+pythonpath = ["src"]
