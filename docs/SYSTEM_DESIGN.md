@@ -269,7 +269,7 @@ Isso se chama ADR (Architecture Decision Record) e é exatamente o que você vai
 | 1 | Provedor de STT | STT com streaming (Deepgram, a confirmar na Fase 4); Whisper descartado para a conversa | [Spike](../experiments/whisper/README.md): Whisper `small` local acertou tudo, mas só começa após o fim da fala e levou 1,5–2,2 s, o que estoura o orçamento de ~1 s (STT + LLM + TTS); `base` trocou "amanhã" por "a manhã" (erro de data) |
 | 2 | Provedor de LLM | | |
 | 3 | Provedor de TTS | | |
-| 4 | Como acessar o banco no Python | | |
+| 4 | Como acessar o banco no Python | `psycopg` 3 (async), SQL escrito à mão, isolado nos repositórios (`db/`) | Async porque worker e API rodam em `asyncio` (driver síncrono travaria as conversas); SQL à mão para dominar SQL e porque as migrations já são a fonte da verdade das tabelas (um ORM duplicaria isso em models); poucas consultas simples. Trocar por ORM depois mexe só em `db/` |
 | 5 | Remarcar: ferramenta própria ou cancelar + agendar | | |
 | 6 | Escopo do MVP | Clínica com 1 profissional, 4 tabelas do guia | Entregar o fluxo completo primeiro; profissionais e pacientes entram depois, por migração |
 | 7 | Chave primária | `uuid` | Não dá para adivinhar o próximo id; pode ser gerado fora do banco |
