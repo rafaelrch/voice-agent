@@ -9,7 +9,7 @@ async def fetch_booked_intervals(
             """
             select starts_at, ends_at
                 from appointments
-                where status = 'booked' AND starts_at >= %s AND starts_at < %s
+                where status = 'booked' and starts_at >= %s and starts_at < %s
                 order by starts_at ASC;
             """,
             (day_start, day_end),
