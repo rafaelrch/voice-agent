@@ -7,7 +7,9 @@ authors = [
     { name = "Rafael Rocha", email = "115195984+rafaelrch@users.noreply.github.com" }
 ]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "psycopg[binary]>=3.3.9",
+]
 
 [project.scripts]
 voice-agent = "voice_agent:main"

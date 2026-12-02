@@ -1,5 +1,8 @@
 """Expediente da clínica: em quais blocos de horário ela atende, por dia da semana.
 
+CLINIC_TZ é o fuso da clínica. Os horários de BUSINESS_HOURS são "de relógio de
+parede" (sem fuso) e só viram um instante de verdade quando combinados com ele.
+
 BUSINESS_HOURS vai do número do dia (date.weekday(): 0 = segunda ... 6 = domingo)
 para a lista de blocos (abre, fecha) daquele dia, no mesmo formato que
 find_available_slots recebe. Lista vazia = clínica fechada. Os 7 dias precisam
@@ -10,7 +13,10 @@ ou a clínica quiser mudar o horário sem deploy, ele vira uma tabela no banco.
 """
 
 from datetime import time
+from zoneinfo import ZoneInfo
 
+
+CLINIC_TZ = ZoneInfo("America/Sao_Paulo")
 
 MORNING = (time(7, 0), time(12, 0))
 AFTERNOON = (time(13, 0), time(18, 0))
