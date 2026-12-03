@@ -1,9 +1,12 @@
 from datetime import datetime, date, time, timedelta, tzinfo
+from uuid import UUID
 import psycopg
 from ..db.services import fetch_service_by_name
-from ..db.appointments import fetch_booked_intervals
+from ..db.appointments import fetch_booked_intervals, insert_appointment
 from ..domain.availability import find_available_slots
 from ..domain.business_hours import BUSINESS_HOURS
+from ..domain.phone import normalize_phone
+from ..domain.errors import ServiceNotFound, SlotUnavailable
 
 
 
@@ -33,5 +36,40 @@ async def list_available_slots(
     )
 
     return available_slots
+
+
+async def book_appointment(
+        conn: psycopg.AsyncConnection, 
+        service_name: str, 
+        starts_at: datetime,
+        patient_name: str,
+        patient_phone: str,
+        now: datetime,
+        tz: tzinfo
+) -> UUID:
+    
+    phone = normalize_phone(patient_phone)
+    service = await fetch_service_by_name(conn, service_name)
+
+    if service == None:
+        raise ServiceNotFound("Serviço não encontrado")
+
+    day = starts_at.astimezone(tz).date()
+    ends_at: datetime = starts_at + timedelta(minutes=service[2])
+
+    available_slots = await list_available_slots(conn, service_name, day, now, tz)
+
+    if starts_at not in available_slots:
+        raise SlotUnavailable("Horário indisponível")
+
+    try:
+        async with conn.transaction():
+            appointment_id = await insert_appointment(conn, patient_name, phone, service[0], starts_at, ends_at)
+    except psycopg.errors.ExclusionViolation as error:
+        raise SlotUnavailable("Esse horário estava livre há um instante, mas alguém pegou agora") from error
+        
+    return appointment_id
+
+
 
     
