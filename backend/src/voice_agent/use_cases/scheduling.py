@@ -2,11 +2,11 @@ from datetime import datetime, date, time, timedelta, tzinfo
 from uuid import UUID
 import psycopg
 from ..db.services import fetch_service_by_name
-from ..db.appointments import fetch_booked_intervals, insert_appointment, fetch_upcoming_appointments_by_phone
+from ..db.appointments import fetch_booked_intervals, insert_appointment, fetch_upcoming_appointments_by_phone, set_appointment_canceled
 from ..domain.availability import find_available_slots
 from ..domain.business_hours import BUSINESS_HOURS
 from ..domain.phone import normalize_phone
-from ..domain.errors import ServiceNotFound, SlotUnavailable
+from ..domain.errors import ServiceNotFound, SlotUnavailable, AppointmentNotFound
 
 
 
@@ -83,4 +83,19 @@ async def find_appointments(
     return appointments
 
 
+async def cancel_appointment(
+    conn: psycopg.AsyncConnection,
+    appointment_id: UUID,
+    patient_phone: str,
+    now: datetime,
+) -> None:
 
+    phone = normalize_phone(patient_phone)
+
+    async with conn.transaction():
+        appointment_canceled = await set_appointment_canceled(conn, appointment_id, phone, now)
+
+    if appointment_canceled is None:
+        raise AppointmentNotFound("Nenhum agentamento encontrado")
+
+    return None
