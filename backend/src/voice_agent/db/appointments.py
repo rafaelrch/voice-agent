@@ -56,3 +56,26 @@ async def fetch_upcoming_appointments_by_phone(
             (phone, now),
         )
         return await cur.fetchall()
+
+async def set_appointment_canceled(
+    conn: psycopg.AsyncConnection,
+    appointment_id: UUID,
+    phone: str,
+    now: datetime,
+) -> UUID | None:
+    async with conn.cursor() as cur:
+        await cur.execute(
+            """
+            update appointments
+                set status = 'canceled'
+                where id = %s and patient_phone = %s and status = 'booked' and starts_at > %s
+                returning id;
+            """,
+            (appointment_id, phone, now),
+        )
+        result = await cur.fetchone()
+
+        if result is None:
+            return None
+        
+        return result[0]
