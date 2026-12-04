@@ -4,3 +4,7 @@ class ServiceNotFound(ValueError):
 
 class SlotUnavailable(Exception):
     """Esse horário específico não está disponível"""
+
+
+class AppointmentNotFound(ValueError):
+    """Agendamento não encontrado"""
