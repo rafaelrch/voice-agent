@@ -2,7 +2,7 @@ from datetime import datetime, date, time, timedelta, tzinfo
 from uuid import UUID
 import psycopg
 from ..db.services import fetch_service_by_name
-from ..db.appointments import fetch_booked_intervals, insert_appointment
+from ..db.appointments import fetch_booked_intervals, insert_appointment, fetch_upcoming_appointments_by_phone
 from ..domain.availability import find_available_slots
 from ..domain.business_hours import BUSINESS_HOURS
 from ..domain.phone import normalize_phone
@@ -71,5 +71,16 @@ async def book_appointment(
     return appointment_id
 
 
+async def find_appointments(
+    conn: psycopg.AsyncConnection,
+    patient_phone: str,
+    now: datetime
+) -> list[tuple[UUID, str, datetime]]:
 
-    
+    phone = normalize_phone(patient_phone)
+    appointments = await fetch_upcoming_appointments_by_phone(conn, phone, now)
+
+    return appointments
+
+
+
