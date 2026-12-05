@@ -81,7 +81,7 @@ escala por requisição; o worker segura uma conversa de minutos com áudio cont
 | VAD (Voice Activity Detection) | detectar quando há fala | Silero (plugin do LiveKit) | leve, roda local |
 | Detecção de fim de turno | decidir se o paciente terminou ou só fez uma pausa | modelo de turn detection do LiveKit | evita cortar o paciente no meio |
 | STT (fala → texto) | transcrever | Deepgram (streaming) | transcreve enquanto a pessoa fala; Whisper é ótimo para estudar, mas no modo padrão processa o áudio inteiro depois, o que aumenta a latência |
-| LLM | decidir o que dizer e quando chamar ferramenta | OpenAI ou Claude, modelo rápido | tool calling confiável e baixa latência |
+| LLM | decidir o que dizer e quando chamar ferramenta | OpenAI, modelo rápido (ADR #2) | tool calling confiável e baixa latência |
 | TTS (texto → fala) | falar | ElevenLabs ou voz da OpenAI | voz natural, com streaming |
 
 ### Streaming em todo lugar
@@ -183,7 +183,7 @@ pede para chamar uma função, e o seu código decide se executa.
 |---|---|---|---|
 | `listar_horarios` | data, serviço | lista de horários livres | lógica pura: expediente − agendamentos ocupados, em blocos da duração do serviço |
 | `agendar` | nome, telefone, serviço, horário | id + resumo do agendamento, ou erro | revalida disponibilidade; o banco é a última barreira |
-| `cancelar` | agendamento_id | confirmação ou erro | |
+| `cancelar` | agendamento_id, telefone | confirmação ou erro | o telefone tem que ser o do agendamento (o `update` filtra por id **e** telefone): sem isso, quem soubesse um id cancelaria a consulta de outra pessoa; só cancela agendamento ainda marcado e no futuro |
 | ➕ `buscar_agendamentos` | telefone | agendamentos futuros do paciente | **o guia não tem, mas precisa**: o paciente não sabe o id do agendamento, sabe o telefone |
 | ➕ `remarcar` (opcional) | agendamento_id, novo horário | novo resumo | pode ser "cancelar + agendar" numa transação; decida e justifique |
 | ➕ `listar_servicos` (opcional) | nenhuma | serviços, duração e preço | para responder "quanto custa a consulta?" |
@@ -267,7 +267,7 @@ Isso se chama ADR (Architecture Decision Record) e é exatamente o que você vai
 | # | Decisão | Escolha | Por quê |
 |---|---|---|---|
 | 1 | Provedor de STT | STT com streaming (Deepgram, a confirmar na Fase 4); Whisper descartado para a conversa | [Spike](../experiments/whisper/README.md): Whisper `small` local acertou tudo, mas só começa após o fim da fala e levou 1,5–2,2 s, o que estoura o orçamento de ~1 s (STT + LLM + TTS); `base` trocou "amanhã" por "a manhã" (erro de data) |
-| 2 | Provedor de LLM | | |
+| 2 | Provedor de LLM | OpenAI, pela Responses API; o modelo vem da variável `OPENAI_MODEL` | Tool calling confiável e um provedor só (um SDK, uma chave; a mesma chave serve para a voz da OpenAI, se ela virar o TTS). Sem spike de comparação entre provedores, para chegar mais rápido ao backend. Modelo na variável para trocar por um mais rápido na Fase 5 sem mexer no código. Validado na Fase 3 com 4 conversas reais no terminal (agendar, cancelar, pergunta médica, emergência) |
 | 3 | Provedor de TTS | | |
 | 4 | Como acessar o banco no Python | `psycopg` 3 (async), SQL escrito à mão, isolado nos repositórios (`db/`) | Async porque worker e API rodam em `asyncio` (driver síncrono travaria as conversas); SQL à mão para dominar SQL e porque as migrations já são a fonte da verdade das tabelas (um ORM duplicaria isso em models); poucas consultas simples. Trocar por ORM depois mexe só em `db/` |
 | 5 | Remarcar: ferramenta própria ou cancelar + agendar | | |
