@@ -31,8 +31,8 @@ from voice_agent.use_cases.scheduling import book_appointment, reschedule_appoin
 
 # --- Cenário ------------------------------------------------------------------
 # Quarta, 07/01/2099, à tarde. "Agora" é o sábado antes, à noite, como nos
-# outros check_*: nada do dia 07 passou ainda. A segunda 05/01/2099 já tem
-# agendamentos de teste fixos (ver check_book.py), por isso este usa outro dia.
+# outros check_*: nada do dia 07 passou ainda. Os outros check_* usam a segunda
+# 05/01/2099; um dia só deste script evita que um interfira no outro.
 
 NOW = datetime(2099, 1, 3, 20, 0, tzinfo=CLINIC_TZ)
 DAY = datetime(2099, 1, 7, tzinfo=CLINIC_TZ)  # meia-noite do dia do cenário
