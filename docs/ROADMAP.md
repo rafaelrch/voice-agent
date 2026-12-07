@@ -155,8 +155,7 @@ Base da etapa 04 do guia (AI engineering):
   *`agent/loop.py` (no máximo 5 voltas de ferramenta por turno) e `scripts/chat.py` (o chat; se a OpenAI falhar, responde com o fallback e mantém o histórico).*
 - [x] Fazer as ferramentas devolverem **erros úteis** para a LLM (ex.: "horário ocupado, próximos livres: ..."). *O `run_tool` devolve `SlotUnavailable`, `ServiceNotFound`, `AppointmentNotFound` e `InvalidArgument`, cada um com uma dica do que fazer em seguida.*
 - [x] Remarcar numa operação só (ADR #5). *Ferramenta `remarcar`, sobre o `reschedule_appointment`, que cancela e agenda numa transação: ou troca tudo, ou nada muda. Conferido em `scripts/check_reschedule.py` (5 cenários) e numa conversa real.*
-- [ ] Identificar o agendamento por telefone + horário atual, e não pelo `appointment_id` (ADR #11). *Achado #9: com dois agendamentos no histórico, a LLM misturou os UUIDs. Próximo (PR 3b): muda `cancelar` e `remarcar`.*
-- [ ] Gravar cada mensagem (user, assistant, tool) nas tabelas `conversations` e `messages`. *Depois da PR 3b, junto com a decisão de LGPD sobre o que a OpenAI guarda (`store`).*
+- [ ] Gravar cada mensagem (user, assistant, tool) nas tabelas `conversations` e `messages`. *Próximo (PR 4), junto com a decisão de LGPD sobre o que a OpenAI guarda (`store`).*
 - [ ] Testar roteiros difíceis e anotar o que deu errado:
   - "quero uma consulta amanhã de tarde" (ambíguo);
   - "estou com uma dor forte no peito, tem horário hoje?" (emergência: SAMU, não agenda);
@@ -214,6 +213,7 @@ Base da etapa 04 do guia (AI engineering):
 - VAD, detecção de fim de turno e interrupção.
 
 **Tarefas**
+- [ ] **Antes de ligar a voz**: identificar o agendamento por telefone + horário atual, e não pelo `appointment_id` (ADR #11). *Achado #9 da Fase 3, adiado de lá: com dois agendamentos no histórico, a LLM misturou os UUIDs. Aqui o modelo vai ser trocado por um mais rápido, e um modelo menor tende a errar mais ao reescrever um id. Muda `cancelar` e `remarcar`.*
 - [ ] Rodar o exemplo mínimo de agente do LiveKit e conversar com ele pelo playground do LiveKit.
 - [ ] Trocar o prompt e as ferramentas do exemplo pelos seus (Fase 3). As ferramentas continuam chamando a mesma camada de domínio.
 - [ ] Configurar STT, LLM e TTS escolhidos, com VAD e detecção de fim de turno.
