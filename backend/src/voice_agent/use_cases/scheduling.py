@@ -5,6 +5,7 @@ import psycopg
 
 from ..db.appointments import (
     fetch_booked_intervals,
+    fetch_upcoming_appointment,
     fetch_upcoming_appointments_by_phone,
     insert_appointment,
     set_appointment_canceled,
@@ -113,3 +114,28 @@ async def cancel_appointment(
 
     if appointment_canceled is None:
         raise AppointmentNotFound("Nenhum agendamento encontrado")
+
+
+async def reschedule_appointment(
+    conn: psycopg.AsyncConnection,
+    appointment_id: UUID,
+    patient_phone: str,
+    new_starts_at: datetime,
+    now: datetime,
+    tz: tzinfo,
+) -> UUID:
+
+    phone = normalize_phone(patient_phone)
+
+    async with conn.transaction():
+        old_appointment = await fetch_upcoming_appointment(conn, appointment_id, phone, now)
+        if old_appointment is None:
+            raise AppointmentNotFound("Nenhum agendamento encontrado")
+        patient_name, service_name = old_appointment
+        # Cancela ANTES de agendar: o horário antigo ainda "booked" bloquearia um
+        # novo que se sobrepõe a ele (ex.: avaliação de 40 min, 15:00 -> 15:30).
+        # Se o agendamento falhar, a transação desfaz o cancelamento também.
+        await cancel_appointment(conn, appointment_id, phone, now)
+        new_appointment_id = await book_appointment(conn, service_name, new_starts_at, patient_name, phone, now, tz)
+
+    return new_appointment_id
