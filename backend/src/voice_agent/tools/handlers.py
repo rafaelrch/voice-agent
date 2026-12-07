@@ -4,7 +4,7 @@ import psycopg
 import json
 from uuid import UUID
 
-from ..use_cases.scheduling import book_appointment, cancel_appointment, find_appointments, list_available_slots
+from ..use_cases.scheduling import book_appointment, cancel_appointment, find_appointments, list_available_slots, reschedule_appointment
 from ..domain.business_hours import CLINIC_TZ
 from ..domain.errors import AppointmentNotFound, ServiceNotFound, SlotUnavailable
 
@@ -129,12 +129,37 @@ async def handle_cancelar(
         "appointment_id": str(appointment_id),
     }
 
+async def handle_remarcar(
+    conn: psycopg.AsyncConnection,
+    args: Dict[str, Any], 
+    now: datetime,
+) -> Dict[str, Any]:
+
+    appointment_id = UUID(args["appointment_id"])
+    starts_at = parse_starts_at(args['new_starts_at'])
+
+    new_appointment_id = await reschedule_appointment(
+        conn=conn, 
+        appointment_id=appointment_id,
+        patient_phone=args["patient_phone"],
+        new_starts_at=starts_at,
+        now=now,
+        tz=CLINIC_TZ
+        )
+
+    return {
+        "status": "rescheduled",
+        "appointment_id": str(new_appointment_id),
+        "starts_at": starts_at.strftime("%Y-%m-%d %H:%M"), 
+    }
+
 
 HANDLERS = {
     "listar_horarios": handle_listar_horarios,
     "agendar": handle_agendar,
     "buscar_agendamentos": handle_buscar_agendamentos,
     "cancelar": handle_cancelar,
+    "remarcar": handle_remarcar,
 }
 
 
