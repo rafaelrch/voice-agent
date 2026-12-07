@@ -32,7 +32,6 @@ async def insert_appointment(
             VALUES (%s, %s, %s, %s, %s)
             RETURNING id;
             """,
-            
             (patient_name, patient_phone, service_id, starts_at, ends_at),
         )
         result = await cur.fetchone()
@@ -77,5 +76,26 @@ async def set_appointment_canceled(
 
         if result is None:
             return None
-        
+
         return result[0]
+
+
+async def fetch_upcoming_appointment(
+    conn: psycopg.AsyncConnection,
+    appointment_id: UUID,
+    phone: str,
+    now: datetime,
+) -> tuple[str, str] | None:
+    async with conn.cursor() as cur:
+        await cur.execute(
+            """
+            select appointments.patient_name, services.name
+                from appointments
+                inner join services
+                on appointments.service_id = services.id
+                where appointments.id = %s and appointments.patient_phone = %s and appointments.status = 'booked' and appointments.starts_at > %s;
+            """,
+            (appointment_id, phone, now),
+        )
+
+        return await cur.fetchone()

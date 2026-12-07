@@ -337,3 +337,75 @@ def test_cancelar_agendamento_que_nao_existe_vira_erro_com_dica(monkeypatch):
     # AppointmentNotFound é filho de ValueError: este teste também protege a
     # ordem dos except (não pode cair no "InvalidArgument" genérico).
     assert answer["error_type"] == "AppointmentNotFound"
+
+
+# ---------------------------------------------------------------------------
+# 6. remarcar
+# ---------------------------------------------------------------------------
+
+# Id DIFERENTE do APPOINTMENT_ID de propósito: se o handler devolvesse o id
+# antigo por engano, os dois seriam iguais e o teste não perceberia.
+NEW_APPOINTMENT_ID = UUID("87654321-4321-8765-4321-876543218765")
+
+# Argumentos válidos, com as chaves copiadas do schema (schemas.py), não do
+# handler. Assim o teste confere o contrato que a LLM de fato enxerga: foi
+# por ler "starts_at" em vez de "new_starts_at" que o handler quebrou.
+REMARCAR_ARGS = {
+    "appointment_id": str(APPOINTMENT_ID),
+    "patient_phone": PHONE,
+    "new_starts_at": "2026-12-14T09:00",
+}
+
+
+def test_remarcar_entrega_uuid_e_datetime_e_devolve_o_id_novo(monkeypatch):
+    received = {}
+
+    async def fake_reschedule_appointment(**kwargs):
+        received.update(kwargs)  # guarda o que o handler mandou, para conferir
+        return NEW_APPOINTMENT_ID  # o use case real devolve o UUID do agendamento novo
+
+    monkeypatch.setattr(handlers, "reschedule_appointment", fake_reschedule_appointment)
+
+    # O call_tool passa pelo run_tool inteiro, até o json.dumps do fim: um valor
+    # que não vira JSON (um datetime ou um UUID cru na resposta) quebra aqui.
+    answer = call_tool("remarcar", REMARCAR_ARGS)
+
+    # O handler converteu texto -> tipos Python antes de chamar o use case.
+    assert received["appointment_id"] == APPOINTMENT_ID
+    assert isinstance(received["appointment_id"], UUID)  # UUID, não texto
+    assert received["new_starts_at"] == datetime(2026, 12, 14, 9, 0, tzinfo=CLINIC_TZ)
+    assert received["tz"] == CLINIC_TZ
+
+    # A resposta INTEIRA com ==, e não só "o id aparece no texto": assim pega
+    # de uma vez status errado ("canceled"), id antigo e horário fora do formato.
+    assert answer == {
+        "status": "rescheduled",
+        "appointment_id": str(NEW_APPOINTMENT_ID),
+        "starts_at": "2026-12-14 09:00",
+    }
+
+
+def test_remarcar_com_id_invalido_vira_erro_sem_tocar_no_banco():
+    # Sem monkeypatch e com conn=None: se o UUID("abc") NÃO falhasse, o
+    # reschedule_appointment de verdade tentaria abrir uma transação em None e
+    # o teste quebraria com AttributeError. Passar aqui prova que o erro
+    # aconteceu no handler, antes de qualquer acesso ao banco.
+    answer = call_tool("remarcar", {**REMARCAR_ARGS, "appointment_id": "abc"})
+
+    assert answer["status"] == "error"
+    assert answer["error_type"] == "InvalidArgument"
+
+
+def test_remarcar_horario_ocupado_vira_erro_com_dica(monkeypatch):
+    async def fake_reschedule_appointment(**kwargs):
+        # O use case real desfaz o cancelamento (rollback da transação) e deixa
+        # o SlotUnavailable subir: o agendamento antigo continua marcado.
+        raise SlotUnavailable("alguém pegou esse horário agora")
+
+    monkeypatch.setattr(handlers, "reschedule_appointment", fake_reschedule_appointment)
+
+    answer = call_tool("remarcar", REMARCAR_ARGS)
+
+    assert answer["status"] == "error"
+    assert answer["error_type"] == "SlotUnavailable"
+    assert "listar_horarios" in answer["hint"]  # a dica diz o próximo passo
