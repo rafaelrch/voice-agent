@@ -135,9 +135,9 @@ Os ajustes em relação ao guia estão marcados com ➕, com o motivo.
 |---|---|---|
 | id | uuid, PK | |
 | started_at / ended_at | timestamptz | |
-| duration_s | int | |
+| duration_s | int | fim menos início; preenchido a partir da Fase 5 |
 | cost_cents | int | soma dos custos de STT + LLM + TTS |
-| ➕ room_name | text | ligar a conversa à sala do LiveKit (depuração) |
+| ➕ room_name | text | ligar a conversa à sala do LiveKit (depuração). No chat do terminal, `"terminal"` (ADR #12) |
 | ➕ metrics | jsonb | latências médias, tokens, caracteres de TTS, minutos de STT |
 
 ### messages
@@ -146,8 +146,21 @@ Os ajustes em relação ao guia estão marcados com ➕, com o motivo.
 | id | uuid, PK | |
 | conversation_id | uuid, FK → conversations | índice nesta coluna; apagar a conversa apaga as mensagens (CASCADE) |
 | role | text com CHECK (`user`, `assistant`, `tool`) | |
-| content | text | para `tool`, guarde nome da ferramenta, argumentos e resultado (pode ser jsonb) |
-| created_at | timestamptz | |
+| content | text | para `tool`, veja o formato logo abaixo |
+| created_at | timestamptz | ordena a transcrição; cada gravação é uma transação própria (`autocommit`), então cada linha ganha o seu `now()` |
+
+**O `content` de uma linha `tool`** (ADR #12): uma linha por ferramenta executada, com o pedido e o
+resultado juntos, num JSON em texto com três chaves:
+
+```json
+{"name": "listar_horarios", "arguments": "{\"service_name\": \"avaliação\", \"day\": \"2026-12-09\"}", "output": "{\"service_name\": \"avaliação\", \"day\": \"2026-12-09\", \"available_times\": [\"09:00\", \"09:30\"]}"}
+```
+
+- `arguments` e `output` ficam como as strings que vieram, sem converter: um argumento quebrado
+  fica registrado exatamente como o modelo mandou, que é o que interessa para depurar.
+- Gravado com `json.dumps(item, ensure_ascii=False)`, para "avaliação" ficar legível no Supabase.
+- Ficam de fora o `call_id` e os itens `reasoning`: só a OpenAI usa, e não são fala de ninguém.
+- A ordem de um turno é `user` → `tool` (zero ou mais) → `assistant`.
 
 ### Horário de funcionamento
 Sem ele, `listar_horarios` não sabe quando a clínica abre. Ele **precisa ser dado estruturado**
@@ -226,7 +239,8 @@ Se ela for Python puro, você testa em milissegundos com pytest, sem ligar micro
 ## 7. Observabilidade
 
 O que registrar em cada conversa:
-- **Transcrição**: cada mensagem em `messages`, incluindo chamadas de ferramenta.
+- **Transcrição**: cada mensagem em `messages`, incluindo chamadas de ferramenta. Feito desde a
+  Fase 3, no chat do terminal (ADR #12). Se uma gravação falhar, o atendimento continua e aparece um aviso.
 - **Latência por turno**: tempo até o fim do turno, tempo até o primeiro token do LLM,
   tempo até o primeiro áudio do TTS.
 - **Uso e custo**: minutos de STT, tokens de entrada e saída do LLM, caracteres de TTS.
@@ -251,8 +265,11 @@ Logs em formato estruturado (JSON), sempre com o `conversation_id`, para filtrar
   para depois: conferir o número de quem liga (Fase 8, telefone de verdade), um código por WhatsApp,
   ou pedir mais um dado do paciente.
 - **Dados de saúde (LGPD)**: numa clínica, o paciente pode citar sintomas na conversa, e isso é dado
-  pessoal sensível. Avisar no início que a conversa é registrada, guardar só o necessário, definir
-  por quanto tempo as transcrições ficam salvas, e lembrar que o áudio e o texto passam por provedores externos.
+  pessoal sensível. Avisar no início que a conversa é registrada (no cumprimento da voz, Fase 5),
+  guardar só o necessário e apagar as transcrições depois de **90 dias** (ADR #13). O áudio e o texto
+  passam por provedores externos: a OpenAI é chamada com `store=False`, para não guardar as respostas.
+  Erro de banco aparece só pelo tipo, nunca pela mensagem inteira: a mensagem do Postgres traz a
+  linha recusada, com a fala do paciente.
 - **Limites do agente**: a recepcionista não dá orientação médica. Se o paciente descrever uma
   emergência, ela orienta a ligar para o SAMU (192) em vez de oferecer horário.
 
@@ -288,3 +305,5 @@ Isso se chama ADR (Architecture Decision Record) e é exatamente o que você vai
 | 9 | Horário de funcionamento | Configuração no código | Precisa ser dado estruturado (código calcula os horários livres), mas no MVP não justifica uma tabela |
 | 10 | Região do worker no deploy | Mesma do banco (Supabase em US East) | Cada consulta ao banco entre Brasil e EUA custa ~150 ms; várias por conversa somam na latência |
 | 11 | Como a LLM identifica um agendamento que já existe | Telefone + horário atual do agendamento, no lugar do `appointment_id` (a implementar antes da Fase 5) | Achado #9 da Fase 3: com dois agendamentos no histórico, a LLM misturou pedaços dos dois UUIDs e mandou um id que não existia, duas vezes seguidas. Se tivesse mandado o outro id inteiro, mudaria o agendamento errado, porque o telefone bate. O paciente confirma dia e horário, nunca um id: identificar pelo horário faz o que é executado ser o que foi confirmado. É único porque a constraint do banco não deixa dois `booked` sobrepostos (a busca filtra `status = 'booked'`, porque cancelados podem repetir horário). Com vários profissionais, o profissional entra na chave |
+| 12 | Como gravar a conversa em `conversations` e `messages` | Uma linha `tool` por ferramenta executada, com `name`, `arguments` e `output` juntos (JSON em texto). O loop anota cada execução numa lista `tool_log` que o chamador entrega, e quem grava é o chat. No terminal, `room_name = "terminal"`. Se uma gravação falhar, avisa e continua; só a falha ao criar a conversa encerra o chat | Uma linha por ação é o que um humano lê ("chamou `agendar` com isto e recebeu aquilo") e cabe no `CHECK` de `role` sem migração; o `call_id` e os itens `reasoning` ficam de fora, porque só a OpenAI usa. O loop continua sem conhecer o banco, no mesmo padrão do `history` (quem chama entrega a lista, o loop modifica no lugar), e o que rodou antes de a OpenAI cair no meio do turno continua anotado: um `agendar` já feito não some do registro. O registro serve para depurar e para a clínica consultar; o atendimento vem primeiro, então um log que falha não derruba a conversa. É seguro continuar porque a conexão é `autocommit`: uma gravação recusada não deixa transação quebrada para as ferramentas. Sem `conversation_id` não há onde gravar, por isso a criação encerra. Na Fase 5, o chat sai e o `db/conversations.py` fica, com o nome real da sala; `duration_s`, `cost_cents` e `metrics` entram lá. Conferido com `scripts/check_conversations.py` (5 cenários no banco real), 6 cenários do chat com dublês (banco recusando, banco fora do ar, OpenAI caindo depois de um `agendar`) e uma conversa real |
+| 13 | LGPD nas conversas: o que a OpenAI guarda, por quanto tempo guardamos, como o paciente fica sabendo | `store=False` em toda chamada à OpenAI; conversas apagadas depois de 90 dias (as mensagens vão junto, por CASCADE); aviso de que a conversa é registrada no cumprimento da voz (Fase 5) | A transcrição tem nome, telefone e o que o paciente disser, inclusive sintomas: dado pessoal sensível (LGPD, art. 5º, II). Na Responses API, `store` é `True` por padrão; o loop manda o `history` inteiro a cada chamada e não usa `previous_response_id`, então `store=False` não tira nada (testado em `test_loop.py` e numa conversa real). Não é retenção zero do lado da OpenAI: valem as regras de controle de dados dela. 90 dias dão tempo de investigar uma reclamação ("ela disse que marcou") e analisar erros do agente, sem guardar dado de saúde além do necessário (art. 6º, III); o agendamento fica em `appointments` e não é afetado. Até o job da Fase 7, a limpeza é um `delete` manual em `conversations` por `started_at`. No terminal não há paciente real, por isso o aviso só entra na voz |
