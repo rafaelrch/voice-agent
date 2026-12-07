@@ -68,7 +68,7 @@ telefone do paciente.
 Ela ofereceu as 7h, o primeiro horário do dia. E a camada de código recusa esse horário de qualquer
 jeito (`backend/scripts/check_book.py`, cenário da madrugada).
 
-### #9. A LLM copiou o `appointment_id` errado · 🟡 PR 3b (ADR #11)
+### #9. A LLM copiou o `appointment_id` errado · ⏭️ antes da Fase 5 (ADR #11)
 Em 07/12, rodando de novo o roteiro de remarcar, havia dois agendamentos do mesmo telefone no
 histórico (um deles sobrava de testes anteriores). Ela mandou para o `remarcar` um id que não
 existia, misturando pedaços dos dois:
@@ -96,6 +96,8 @@ contexto ela embaralhou os pedaços.
 Correção decidida (ADR #11): `cancelar` e `remarcar` passam a identificar o agendamento por
 **telefone + horário atual**. Dia e horário são o que o paciente fala e confirma, e o que a LLM lê em
 voz alta o tempo todo. É único porque a constraint do banco não deixa dois `booked` sobrepostos.
+A implementação ficou para antes da Fase 5: hoje não há pacientes reais, e a falha vista foi
+segura; na Fase 5 o modelo troca por um mais rápido, que tende a errar mais ao reescrever ids.
 
 ---
 

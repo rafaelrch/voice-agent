@@ -48,7 +48,7 @@ Base da etapa 04 do guia (AI engineering):
 - [x] Pensar e criar as subpastas do backend seguindo as camadas do SYSTEM_DESIGN (seção 6):
   algo como `api/`, `agent/`, `tools/`, `domain/`, `db/`, `tests/`. Os nomes são decisão sua.
 - [x] Criar `.env.example` com os nomes das variáveis que você vai precisar (sem valores).
-- [ ] Criar contas (todas têm plano gratuito ou crédito inicial): Supabase, LiveKit Cloud,
+- [x] Criar contas (todas têm plano gratuito ou crédito inicial): Supabase, LiveKit Cloud,
   Deepgram, OpenAI, ElevenLabs. Guarde as chaves só no `.env`.
   *Supabase e OpenAI feitos (OpenAI na Fase 3, ADR #2); as outras podem ser criadas na fase em que forem usadas (STT/TTS na 4, LiveKit na 5).*
 - [x] Primeiro commit.
@@ -155,8 +155,7 @@ Base da etapa 04 do guia (AI engineering):
   *`agent/loop.py` (no máximo 5 voltas de ferramenta por turno) e `scripts/chat.py` (o chat; se a OpenAI falhar, responde com o fallback e mantém o histórico).*
 - [x] Fazer as ferramentas devolverem **erros úteis** para a LLM (ex.: "horário ocupado, próximos livres: ..."). *O `run_tool` devolve `SlotUnavailable`, `ServiceNotFound`, `AppointmentNotFound` e `InvalidArgument`, cada um com uma dica do que fazer em seguida.*
 - [x] Remarcar numa operação só (ADR #5). *Ferramenta `remarcar`, sobre o `reschedule_appointment`, que cancela e agenda numa transação: ou troca tudo, ou nada muda. Conferido em `scripts/check_reschedule.py` (5 cenários) e numa conversa real.*
-- [ ] Identificar o agendamento por telefone + horário atual, e não pelo `appointment_id` (ADR #11). *Achado #9: com dois agendamentos no histórico, a LLM misturou os UUIDs. Próximo (PR 3b): muda `cancelar` e `remarcar`.*
-- [ ] Gravar cada mensagem (user, assistant, tool) nas tabelas `conversations` e `messages`. *Depois da PR 3b, junto com a decisão de LGPD sobre o que a OpenAI guarda (`store`).*
+- [x] Gravar cada mensagem (user, assistant, tool) nas tabelas `conversations` e `messages`. *Repositório em `db/conversations.py`; o loop anota cada ferramenta numa lista `tool_log` e o `scripts/chat.py` grava, uma linha `tool` por execução (ADR #12). LGPD: a OpenAI é chamada com `store=False`, e as conversas são apagadas depois de 90 dias (ADR #13).*
 - [ ] Testar roteiros difíceis e anotar o que deu errado:
   - "quero uma consulta amanhã de tarde" (ambíguo);
   - "estou com uma dor forte no peito, tem horário hoje?" (emergência: SAMU, não agenda);
@@ -214,11 +213,13 @@ Base da etapa 04 do guia (AI engineering):
 - VAD, detecção de fim de turno e interrupção.
 
 **Tarefas**
+- [ ] **Antes de ligar a voz**: identificar o agendamento por telefone + horário atual, e não pelo `appointment_id` (ADR #11). *Achado #9 da Fase 3, adiado de lá: com dois agendamentos no histórico, a LLM misturou os UUIDs. Aqui o modelo vai ser trocado por um mais rápido, e um modelo menor tende a errar mais ao reescrever um id. Muda `cancelar` e `remarcar`.*
 - [ ] Rodar o exemplo mínimo de agente do LiveKit e conversar com ele pelo playground do LiveKit.
 - [ ] Trocar o prompt e as ferramentas do exemplo pelos seus (Fase 3). As ferramentas continuam chamando a mesma camada de domínio.
 - [ ] Configurar STT, LLM e TTS escolhidos, com VAD e detecção de fim de turno.
 - [ ] Testar interrupção: começar a falar enquanto o agente fala.
-- [ ] Registrar a transcrição em `messages` usando os eventos da sessão do LiveKit.
+- [ ] Registrar a transcrição em `messages` usando os eventos da sessão do LiveKit. *Com as mesmas funções de `db/conversations.py` (ADR #12); o `room_name` passa a ser o nome real da sala.*
+- [ ] Avisar no cumprimento que a conversa é registrada (ADR #13).
 - [ ] Coletar as métricas por turno (o LiveKit emite eventos de métricas) e calcular o custo da conversa ao final. Gravar em `conversations`.
 - [ ] Fazer uma conversa completa por voz e conferir no banco: agendamento, mensagens, duração e custo.
 
@@ -271,6 +272,7 @@ Base da etapa 04 do guia (AI engineering):
 - [ ] Deploy da API e do worker no Railway ou Fly.io, com as variáveis de ambiente configuradas lá.
 - [ ] Deploy do frontend na Vercel apontando para a API em produção.
 - [ ] Logs estruturados com `conversation_id` em todas as linhas.
+- [ ] Apagar sozinho as conversas com mais de 90 dias (ADR #13): um job diário com `delete` em `conversations` por `started_at`. As mensagens vão junto (CASCADE).
 - [ ] Um painel simples (pode ser uma consulta SQL salva no Supabase ou a página `/admin`) mostrando: latência média por turno, custo por minuto, taxa de erro de ferramentas.
 - [ ] CI no GitHub Actions rodando `pytest` a cada push.
 

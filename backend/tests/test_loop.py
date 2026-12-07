@@ -66,9 +66,12 @@ class FakeOpenAI:
 
     Se o loop chamar mais vezes do que o teste preparou, o teste quebra: é assim
     que pegamos um loop que não para quando deveria.
+
+    Um item da fila pode ser uma exceção em vez de uma resposta: aí esta chamada
+    "cai", como a OpenAI caindo no meio de um turno.
     """
 
-    def __init__(self, *answers: SimpleNamespace):
+    def __init__(self, *answers: SimpleNamespace | Exception):
         self.queue = list(answers)
         self.received = []  # um dict por chamada, com os argumentos recebidos
         self.responses = SimpleNamespace(create=self._create)
@@ -83,7 +86,10 @@ class FakeOpenAI:
         )
         if not self.queue:
             raise AssertionError("o loop chamou a OpenAI mais vezes do que o teste preparou")
-        return self.queue.pop(0)
+        answer = self.queue.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
 
 @pytest.fixture
@@ -103,9 +109,13 @@ def tool_calls(monkeypatch):
     return made
 
 
-def turn(client, history: list) -> str:
-    """Atalho: roda um turno com os valores fixos dos testes."""
-    return asyncio.run(run_turn(client, CONN, MODEL, history, NOW))
+def turn(client, history: list, tool_log: list | None = None) -> str:
+    """Atalho: roda um turno com os valores fixos dos testes.
+
+    tool_log é opcional, como no run_turn: os testes que não ligam para o
+    registro das ferramentas continuam chamando turn(client, history).
+    """
+    return asyncio.run(run_turn(client, CONN, MODEL, history, NOW, tool_log=tool_log))
 
 
 # ---------------------------------------------------------------------------
@@ -254,3 +264,116 @@ def test_o_segundo_turno_manda_a_conversa_do_primeiro(tool_calls):
     assert second_turn_input[0]["content"] == "oi"
     assert second_turn_input[1].type == "message"
     assert second_turn_input[2]["content"] == "Quero marcar uma consulta."
+
+
+# ---------------------------------------------------------------------------
+# 5. O tool_log: o registro das ferramentas para o banco (PR 4)
+# ---------------------------------------------------------------------------
+# O chat entrega uma lista vazia a cada turno; o loop anota nela cada ferramenta
+# executada, e o chat grava depois na tabela messages. O loop continua sem
+# conhecer o banco: ele só escreve numa lista que recebeu.
+
+# O que o run_tool falso da fixture tool_calls devolve para cada ferramenta.
+def fake_output(tool_name: str) -> str:
+    return json.dumps({"tool": tool_name, "ok": True})
+
+
+def test_tool_log_anota_nome_argumentos_e_resultado(tool_calls):
+    args = {
+        "service_name": "consulta",
+        "starts_at": "2026-12-10T13:00",
+        "patient_name": "TESTE Ana",
+        "patient_phone": "11999990000",
+    }
+    client = FakeOpenAI(calls(function_call("agendar", args, "call_1")), message("Pronto, marcado."))
+    tool_log = []
+
+    turn(client, [{"role": "user", "content": "sim, pode marcar"}], tool_log)
+
+    # == na lista inteira: pega uma entrada a menos (a lista não foi preenchida),
+    # uma a mais, ou uma chave com o valor errado.
+    assert tool_log == [
+        {
+            "name": "agendar",
+            "arguments": json.dumps(args),  # a STRING, como veio da OpenAI
+            "output": fake_output("agendar"),  # o que o run_tool devolveu
+        }
+    ]
+
+
+def test_tool_log_e_a_mesma_lista_do_chamador(tool_calls):
+    # O chat lê a lista DELE depois do turno. Se o loop trocasse o nome por
+    # outro objeto (tool_log = ...), o chat continuaria com a lista vazia.
+    client = FakeOpenAI(calls(function_call("listar_horarios", {"day": "2026-12-07"}, "call_1")), message("Tenho às 9h."))
+    tool_log = []
+    original = tool_log
+
+    turn(client, [{"role": "user", "content": "Tem horário na segunda?"}], tool_log)
+
+    assert tool_log is original
+    assert len(original) == 1
+
+
+def test_tool_log_dois_pedidos_na_mesma_volta_na_ordem(tool_calls):
+    monday = function_call("listar_horarios", {"day": "2026-12-07"}, "call_seg")
+    friday = function_call("listar_horarios", {"day": "2026-12-11"}, "call_sex")
+    client = FakeOpenAI(calls(monday, friday), message("Tenho na segunda e na sexta."))
+    tool_log = []
+
+    turn(client, [{"role": "user", "content": "Segunda ou sexta?"}], tool_log)
+
+    assert [entry["arguments"] for entry in tool_log] == [monday.arguments, friday.arguments]
+
+
+def test_tool_log_guarda_argumento_quebrado_como_veio(tool_calls):
+    # A LLM pode mandar um JSON inválido (o run_tool responde InvalidArgument).
+    # O loop não tenta converter: anota a string do jeito que chegou, então o
+    # registro nunca quebra justamente na hora em que algo deu errado.
+    broken = SimpleNamespace(type="function_call", name="agendar", arguments="{isso não é json", call_id="call_1")
+    client = FakeOpenAI(calls(broken), message("Pode repetir o horário?"))
+    tool_log = []
+
+    turn(client, [{"role": "user", "content": "marca às 9"}], tool_log)
+
+    assert tool_log[0]["arguments"] == "{isso não é json"
+
+
+def test_tool_log_no_limite_de_voltas_anota_todas(tool_calls):
+    stuck = [
+        calls(function_call("listar_horarios", {"day": "2026-12-07"}, f"call_{n}"))
+        for n in range(MAX_TOOL_ROUNDS)
+    ]
+    client = FakeOpenAI(*stuck)
+    tool_log = []
+
+    reply = turn(client, [{"role": "user", "content": "Tem consulta na segunda?"}], tool_log)
+
+    # O turno termina no fallback, mas tudo o que rodou foi anotado.
+    assert reply == FALLBACK_REPLY
+    assert len(tool_log) == MAX_TOOL_ROUNDS
+
+
+def test_tool_log_sobrevive_a_um_erro_no_meio_do_turno(tool_calls):
+    # O motivo de o tool_log ser uma lista entregue ANTES, e não um return:
+    # volta 1 executa o agendar (no banco de verdade, o agendamento já estaria
+    # gravado); volta 2 a OpenAI cai. O run_turn estoura e nunca chega ao
+    # return, mas a lista do chamador já tem a ferramenta, e o chat consegue
+    # gravar no registro o que de fato aconteceu.
+    args = {"service_name": "consulta", "starts_at": "2026-12-10T13:00"}
+    client = FakeOpenAI(calls(function_call("agendar", args, "call_1")), RuntimeError("a OpenAI caiu"))
+    tool_log = []
+
+    with pytest.raises(RuntimeError):
+        turn(client, [{"role": "user", "content": "sim, pode marcar"}], tool_log)
+
+    assert tool_log == [{"name": "agendar", "arguments": json.dumps(args), "output": fake_output("agendar")}]
+
+
+def test_loop_pede_para_a_openai_nao_guardar_a_resposta(tool_calls):
+    # LGPD (decisão 5): o histórico vai inteiro a cada chamada, então a OpenAI
+    # não precisa guardar nada. store=False em TODA chamada, não só na primeira.
+    client = FakeOpenAI(calls(function_call("listar_horarios", {"day": "2026-12-07"}, "call_1")), message("Tenho às 9h."))
+
+    turn(client, [{"role": "user", "content": "Tem horário na segunda?"}])
+
+    assert [call["store"] for call in client.received] == [False, False]
