@@ -162,8 +162,38 @@ melhor. Sem streaming ele é o mais lento, então o streaming é obrigatório.
 
 ## O que aprendi
 
-_A escrever (Rafael)._
+1. **Uma execução boa não prova nada.** O mesmo pedido, sem streaming, levou 1,49 s numa execução e
+   3,10 s na seguinte. Uma execução do Flash ficou toda em ~1 s, e a próxima teve 8,80 s. Por isso
+   foram 6 rodadas por modelo, comparadas pela mediana (a média seria puxada pelo pico) e com a faixa
+   ao lado. A faixa importa tanto quanto a mediana: numa ligação, o paciente não sente a rodada típica,
+   sente a pior.
+2. **De novo, o cronômetro precisava saber o que estava medindo.** Duas armadilhas desta vez. A
+   primeira: o primeiro pedido paga a abertura da conexão (de 1,49 a 3,10 s, contra 0,68 a 0,76 s com a
+   conexão já aberta). Sem o pedido de aquecimento, a versão que rodasse primeiro perderia sempre, e eu
+   teria concluído que o streaming era 3 vezes mais rápido por um motivo que não tem nada a ver com
+   streaming. A segunda: no SDK, chamar `convert(...)` não envia nada, porque o método devolve um
+   gerador, e um cronômetro marcado logo depois da chamada mediria ~0 ms. É a mesma lição do `sleep` e
+   do `end` de "também" no spike da Deepgram: antes de confiar num número, saber onde o relógio começa
+   e onde para.
+3. **Ouvir antes de mudar o prompt.** O achado #2 da Fase 3 parecia pedir uma regra nova ("escreva o
+   telefone em grupos"). Ouvindo, o bloco de 11 dígitos era justamente o que o v4 Turbo lia melhor, e
+   a regra teria piorado a fala. A correção certa era não corrigir, e só o teste mostrou isso.
 
 ## Conclusão
 
-_A escrever (Rafael)._
+Sim, com streaming. Com o `eleven_v4_turbo`, o primeiro pedaço de áudio chega em cerca de **0,53 s**
+(mediana; de 0,37 a 1,01 s), já com a rede e com a conexão aberta, e o resto do áudio chega antes de a
+fala terminar. Horários e telefones soaram bem sem mudar o prompt. Sem streaming, não: o mesmo modelo
+levou ~2,2 s para entregar o áudio inteiro, e a recepcionista ficaria esse tempo em silêncio.
+
+O Flash v2.5 teve uma mediana parecida (0,67 s), mas picos de até 2,91 s até começar a falar, e a voz
+do v4 Turbo soou melhor. Com 6 rodadas, os picos do Flash podem ter sido azar naquele momento, mas
+nada nos números favorece o Flash.
+
+Ficam três ressalvas para a Fase 5. A voz final em português ainda não foi escolhida, porque o plano
+gratuito não usa as vozes da biblioteca pela API. O texto foi enviado inteiro de uma vez, e na ligação
+ele vai chegar aos pedaços, conforme a LLM escreve. E o orçamento ficou apertado: STT (~0,47 s) mais o
+primeiro pedaço do TTS (~0,53 s) já dão ~1 s antes de a LLM pensar. A Fase 5 precisa sobrepor a LLM e o
+TTS e medir a latência de ponta a ponta com as métricas do LiveKit, em vez de somar spikes.
+
+**Decisão:** ElevenLabs `eleven_v4_turbo` com streaming, como a boca da recepcionista.
