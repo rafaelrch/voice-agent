@@ -223,7 +223,8 @@ async def run_tool(
         return _error(
             "AppointmentNotFound",
             str(error),
-            "Confirme o telefone com o paciente; o agendamento pode estar em outro número.",
+            "Chame buscar_agendamentos de novo e use um starts_at exatamente como veio "
+            "de lá. Se a lista vier vazia, confirme o telefone com o paciente.",
         )
 
     except ValueError as error:

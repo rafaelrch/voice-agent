@@ -68,7 +68,7 @@ telefone do paciente.
 Ela ofereceu as 7h, o primeiro horário do dia. E a camada de código recusa esse horário de qualquer
 jeito (`backend/scripts/check_book.py`, cenário da madrugada).
 
-### #9. A LLM copiou o `appointment_id` errado · ⏭️ antes da Fase 5 (ADR #11)
+### #9. A LLM copiou o `appointment_id` errado · ✅ corrigido na Fase 5 (ADR #11)
 Em 07/12, rodando de novo o roteiro de remarcar, havia dois agendamentos do mesmo telefone no
 histórico (um deles sobrava de testes anteriores). Ela mandou para o `remarcar` um id que não
 existia, misturando pedaços dos dois:
@@ -98,6 +98,21 @@ Correção decidida (ADR #11): `cancelar` e `remarcar` passam a identificar o ag
 voz alta o tempo todo. É único porque a constraint do banco não deixa dois `booked` sobrepostos.
 A implementação ficou para antes da Fase 5: hoje não há pacientes reais, e a falha vista foi
 segura; na Fase 5 o modelo troca por um mais rápido, que tende a errar mais ao reescrever ids.
+
+Resultado (08/12, passo 0 da Fase 5, PR #18): repeti o roteiro no `chat.py` com dois agendamentos
+do mesmo telefone, uma consulta na quinta (10/12, às 8h) e um retorno na sexta (11/12, às 17h).
+Ela remarcou o retorno para segunda e cancelou a consulta de quinta, chamando `buscar_agendamentos`
+antes de cada operação:
+
+```
+[ferramenta] remarcar {"starts_at":"2026-12-11T17:00","patient_phone":"11988880009","new_starts_at":"2026-12-14T11:00"}
+[ferramenta] cancelar {"starts_at":"2026-12-10T08:00","patient_phone":"11988880009"}
+```
+
+Os dois `starts_at` são os do agendamento que o paciente pediu, e nenhum id passou pela conversa.
+O banco ficou igual ao que ela disse: quinta e sexta `canceled`, segunda `booked`. A dica do
+`AppointmentNotFound` também mudou: agora manda chamar `buscar_agendamentos` de novo e usar um
+`starts_at` exatamente como veio de lá, e só pede para confirmar o telefone se a lista vier vazia.
 
 ---
 

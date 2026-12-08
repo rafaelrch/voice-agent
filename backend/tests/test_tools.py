@@ -360,6 +360,7 @@ def test_cancelar_agendamento_que_nao_existe_vira_erro_com_dica(monkeypatch):
     # AppointmentNotFound é filho de ValueError: este teste também protege a
     # ordem dos except (não pode cair no "InvalidArgument" genérico).
     assert answer["error_type"] == "AppointmentNotFound"
+    assert "buscar_agendamentos" in answer["hint"]  # a dica diz o próximo passo
 
 
 # ---------------------------------------------------------------------------
