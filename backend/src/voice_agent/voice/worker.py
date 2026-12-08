@@ -1,48 +1,57 @@
 import os
 from textwrap import dedent
+import psycopg
+from datetime import datetime
 
 from livekit import agents
 from livekit.agents import AgentServer, AgentSession, Agent, inference, room_io, TurnHandlingOptions
 from livekit.plugins import deepgram, openai, elevenlabs
 
-from voice_agent.agent.prompt import CLINIC_NAME
+from voice_agent.agent.prompt import build_instructions
+from voice_agent.domain.business_hours import CLINIC_TZ
+from .tools import build_tools
 
 
-openai_model = os.environ["OPENAI_MODEL"]
-
-INSTRUCTIONS = dedent(f"""
-    Você é a recepcionista virtual da {CLINIC_NAME} e atende pacientes por voz.
-    Esta é uma versão de teste: a agenda ainda não está ligada. Você não consegue ver horários, agendar, remarcar nem cancelar. Se o paciente pedir qualquer uma dessas coisas, explique com educação que a agenda ainda não está disponível nesta versão. Nunca invente horários nem diga que algo foi agendado.
-    Saúde: nunca dê orientação médica, diagnóstico ou opinião sobre remédio. Se o paciente descrever uma emergência (dor no peito, falta de ar, desmaio, sangramento forte…), oriente a ligar imediatamente para o SAMU (192).
-    Como falar: português do Brasil, frases curtas, uma pergunta por vez. Nada de listas, markdown ou emoji. Diga horários e datas do jeito que se fala, como "às 9h" ou "segunda, dia 7", e não "09:00" nem "2026-12-07".
-""").strip()
+OPENAI_MODEL = os.environ["OPENAI_MODEL"]
+DATABASE_URL = os.environ["DATABASE_URL"]
 
 
 class Receptionist(Agent):
-    def __init__(self) -> None:
-        super().__init__(instructions=INSTRUCTIONS)
+    def __init__(self, conn: psycopg.AsyncConnection) -> None:
+        super().__init__(
+            instructions = build_instructions(datetime.now(CLINIC_TZ)),
+            tools = build_tools(conn)
+            )
 
 server = AgentServer()
 
 @server.rtc_session(agent_name="receptionist")
 async def entrypoint(ctx: agents.JobContext):
+    
+    conn = await psycopg.AsyncConnection.connect(DATABASE_URL, autocommit=True)
+    ctx.add_shutdown_callback(conn.close)
+    
+    agent = Receptionist(conn)
     session = AgentSession(
         stt=deepgram.STT(model="nova-3", language="pt-BR"),
-        llm=openai.responses.LLM(model=openai_model, store=False),
+        llm=openai.responses.LLM(model=OPENAI_MODEL, store=False),
         tts=elevenlabs.TTS(voice_id="JBFqnCBsd6RMkjVDRZzb", model="eleven_v4_turbo"),
         turn_handling=TurnHandlingOptions(
             turn_detection=inference.TurnDetector(),
         ),
+        max_tool_steps=5
     )
-
+    
     await session.start(
         room=ctx.room,
-        agent=Receptionist(),
+        agent=agent,
     )
 
     await session.generate_reply(
         instructions="Fale português do Brasil, com frases curtas, e cumprimente em português."
     )
+
+    
 
 
 if __name__ == "__main__":
