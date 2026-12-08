@@ -2,7 +2,6 @@ from datetime import date, datetime
 from typing import Dict, Any
 import psycopg
 import json
-from uuid import UUID
 
 from ..use_cases.scheduling import book_appointment, cancel_appointment, find_appointments, list_available_slots, reschedule_appointment
 from ..domain.business_hours import CLINIC_TZ
@@ -22,6 +21,9 @@ def parse_starts_at(starts_at: str)-> datetime:
         return parsed.replace(tzinfo=CLINIC_TZ)
         
     return parsed.astimezone(CLINIC_TZ)
+
+def format_starts_at(starts_at: datetime) -> str:
+    return starts_at.astimezone(CLINIC_TZ).strftime("%Y-%m-%dT%H:%M")
 
 def format_slots(available_slots: list[datetime]) -> list[str]:
 
@@ -64,13 +66,13 @@ async def handle_agendar(
 
     starts_at = parse_starts_at(args['starts_at'])
 
-    booked_appointment_id = await book_appointment(
-        conn=conn, 
-        service_name=args['service_name'], 
-        starts_at=starts_at, 
-        patient_name=args['patient_name'], 
-        patient_phone=args['patient_phone'], 
-        now=now, 
+    await book_appointment(
+        conn=conn,
+        service_name=args['service_name'],
+        starts_at=starts_at,
+        patient_name=args['patient_name'],
+        patient_phone=args['patient_phone'],
+        now=now,
         tz=CLINIC_TZ
         )
 
@@ -78,8 +80,7 @@ async def handle_agendar(
     return {
         "status": 'booked',
         "service_name": args['service_name'],
-        "appointment_id": str(booked_appointment_id),
-        "starts_at": starts_at.strftime("%Y-%m-%d %H:%M"),
+        "starts_at": format_starts_at(starts_at),
     }
 
 
@@ -97,13 +98,10 @@ async def handle_buscar_agendamentos(
 
     appointments = []
 
-    for appointment_id, service_name, starts_at in found_appointments:
-        local_starts_at = starts_at.astimezone(CLINIC_TZ)
-
+    for _appointment_id, service_name, starts_at in found_appointments:
         appointments.append({
-            "appointment_id": str(appointment_id),  # UUID -> texto (JSON)
             "service_name": service_name,
-            "starts_at": local_starts_at.strftime("%Y-%m-%d %H:%M"),
+            "starts_at": format_starts_at(starts_at),
         })
 
     return {"appointments": appointments}
@@ -115,18 +113,18 @@ async def handle_cancelar(
     now: datetime,
 ) -> Dict[str, Any]:
 
-    appointment_id = UUID(args["appointment_id"])
+    starts_at = parse_starts_at(args["starts_at"])
 
     await cancel_appointment(
-        conn=conn, 
-        appointment_id=appointment_id,
+        conn=conn,
+        starts_at=starts_at,
         patient_phone=args["patient_phone"],
         now=now
         )
 
     return {
         "status": "canceled",
-        "appointment_id": str(appointment_id),
+        "starts_at": format_starts_at(starts_at),
     }
 
 async def handle_remarcar(
@@ -135,22 +133,21 @@ async def handle_remarcar(
     now: datetime,
 ) -> Dict[str, Any]:
 
-    appointment_id = UUID(args["appointment_id"])
-    starts_at = parse_starts_at(args['new_starts_at'])
+    starts_at = parse_starts_at(args["starts_at"])
+    new_starts_at = parse_starts_at(args['new_starts_at'])
 
-    new_appointment_id = await reschedule_appointment(
-        conn=conn, 
-        appointment_id=appointment_id,
+    await reschedule_appointment(
+        conn=conn,
+        starts_at=starts_at,
         patient_phone=args["patient_phone"],
-        new_starts_at=starts_at,
+        new_starts_at=new_starts_at,
         now=now,
         tz=CLINIC_TZ
         )
 
     return {
         "status": "rescheduled",
-        "appointment_id": str(new_appointment_id),
-        "starts_at": starts_at.strftime("%Y-%m-%d %H:%M"), 
+        "starts_at": format_starts_at(new_starts_at),
     }
 
 

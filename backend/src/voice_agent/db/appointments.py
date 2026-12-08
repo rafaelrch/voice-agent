@@ -58,7 +58,7 @@ async def fetch_upcoming_appointments_by_phone(
 
 async def set_appointment_canceled(
     conn: psycopg.AsyncConnection,
-    appointment_id: UUID,
+    starts_at: datetime,
     phone: str,
     now: datetime,
 ) -> UUID | None:
@@ -67,10 +67,10 @@ async def set_appointment_canceled(
             """
             update appointments
                 set status = 'canceled'
-                where id = %s and patient_phone = %s and status = 'booked' and starts_at > %s
+                where patient_phone = %s and starts_at = %s and status = 'booked' and starts_at > %s
                 returning id;
             """,
-            (appointment_id, phone, now),
+            (phone, starts_at, now),
         )
         result = await cur.fetchone()
 
@@ -82,7 +82,7 @@ async def set_appointment_canceled(
 
 async def fetch_upcoming_appointment(
     conn: psycopg.AsyncConnection,
-    appointment_id: UUID,
+    starts_at: datetime,
     phone: str,
     now: datetime,
 ) -> tuple[str, str] | None:
@@ -93,9 +93,9 @@ async def fetch_upcoming_appointment(
                 from appointments
                 inner join services
                 on appointments.service_id = services.id
-                where appointments.id = %s and appointments.patient_phone = %s and appointments.status = 'booked' and appointments.starts_at > %s;
+                where appointments.patient_phone = %s and appointments.starts_at = %s and appointments.status = 'booked' and appointments.starts_at > %s;
             """,
-            (appointment_id, phone, now),
+            (phone, starts_at, now),
         )
 
         return await cur.fetchone()

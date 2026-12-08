@@ -83,13 +83,13 @@ async def book(
 
 async def reschedule(
     conn: psycopg.AsyncConnection,
-    appointment_id: UUID,
+    starts_at: datetime,
     new_starts_at: datetime,
     phone: str = PHONE,
 ) -> UUID:
     return await reschedule_appointment(
         conn=conn,
-        appointment_id=appointment_id,
+        starts_at=starts_at,
         patient_phone=phone,
         new_starts_at=new_starts_at,
         now=NOW,
@@ -134,7 +134,7 @@ async def count_booked(conn: psycopg.AsyncConnection, phone: str | None = None) 
 
 async def scenario_happy_path(conn: psycopg.AsyncConnection) -> None:
     old_id = await book(conn, at(13))
-    new_id = await reschedule(conn, old_id, at(14))
+    new_id = await reschedule(conn, at(13), at(14))
 
     check("devolveu um id novo (não o antigo)", new_id != old_id)
     check("o antigo ficou 'canceled'", await status_of(conn, old_id) == "canceled")
@@ -146,8 +146,8 @@ async def scenario_happy_path(conn: psycopg.AsyncConnection) -> None:
 
 
 async def scenario_touching(conn: psycopg.AsyncConnection) -> None:
-    old_id = await book(conn, at(13))
-    new_id = await reschedule(conn, old_id, at(13, 30))
+    await book(conn, at(13))
+    new_id = await reschedule(conn, at(13), at(13, 30))
 
     _, _, starts_at, status = await fetch(conn, new_id)
     check("o novo está 'booked' às 13:30", status == "booked" and starts_at == at(13, 30))
@@ -169,7 +169,7 @@ async def scenario_slot_taken(conn: psycopg.AsyncConnection) -> None:
     old_id = await book(conn, at(13))
 
     try:
-        await reschedule(conn, old_id, at(15))
+        await reschedule(conn, at(13), at(15))
         check("recusou o horário ocupado", False)
     except SlotUnavailable as error:
         check(f"recusou -> SlotUnavailable: {error}", True)
@@ -186,7 +186,7 @@ async def scenario_wrong_phone(conn: psycopg.AsyncConnection) -> None:
     old_id = await book(conn, at(13))
 
     try:
-        await reschedule(conn, old_id, at(14), phone=OTHER_PHONE)
+        await reschedule(conn, at(13), at(14), phone=OTHER_PHONE)
         check("recusou o telefone errado", False)
     except AppointmentNotFound as error:
         check(f"recusou -> AppointmentNotFound: {error}", True)
@@ -208,7 +208,7 @@ async def scenario_overlaps_itself(conn: psycopg.AsyncConnection) -> None:
     except SlotUnavailable:
         check(label, True)
 
-    new_id = await reschedule(conn, old_id, at(15, 30))
+    new_id = await reschedule(conn, at(15), at(15, 30))
 
     check("o antigo ficou 'canceled'", await status_of(conn, old_id) == "canceled")
     _, service, starts_at, status = await fetch(conn, new_id)
