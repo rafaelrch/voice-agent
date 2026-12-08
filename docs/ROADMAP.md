@@ -187,12 +187,13 @@ Base da etapa 04 do guia (AI engineering):
 
 **Tarefas**
 - [x] Script 1: gravar alguns segundos do microfone e transcrever com Whisper. Medir o tempo. *Spike em `experiments/whisper/`.*
-- [ ] Script 2: transcrever o mesmo áudio com Deepgram em streaming. Comparar tempo e qualidade em português.
-- [ ] Testar com ruído (TV ligada, música) e anotar.
-- [ ] Script 3: transformar uma frase em áudio com ElevenLabs (ou OpenAI TTS). Medir o tempo até o **primeiro** pedaço de áudio, com e sem streaming.
-- [ ] Testar como a voz pronuncia horários, preços e telefones. Ajustar o prompt da Fase 3 se preciso.
+- [x] Script 2: transcrever o mesmo áudio com Deepgram em streaming. Comparar tempo e qualidade em português. *Spike em `experiments/deepgram/`, por WebSocket direto: o texto final chega ~0,47 s (0,38–0,54) depois da última palavra, já com a rede, e "amanhã" saiu certo em todas as rodadas. `smart_format` ligado.*
+- [x] ~~Testar com ruído (TV ligada, música) e anotar.~~ *Pulado (08/12/2026), para chegar antes à Fase 5. Fica registrado como não testado nos READMEs e na ADR #1.*
+- [x] Script 3: transformar uma frase em áudio com ElevenLabs (ou OpenAI TTS). Medir o tempo até o **primeiro** pedaço de áudio, com e sem streaming. *Spike em `experiments/tts/`, por HTTP direto: com `eleven_v4_turbo` e streaming, o primeiro pedaço chega em ~0,53 s (mediana de 6 rodadas); esperando o áudio inteiro, ~2,2 s. O Flash v2.5 teve mediana de 0,67 s, mas picos de até 2,91 s.*
+- [x] Testar como a voz pronuncia horários, preços e telefones. Ajustar o prompt da Fase 3 se preciso.
   *Achado da Fase 3: na confirmação, ela lê o telefone como um bloco só de 11 dígitos.*
-- [ ] Preencher ADR #1 (STT) e #3 (TTS) com os números que você mediu.
+  *Resultado: com o `eleven_v4_turbo`, "14h30" e "14:30" soam iguais, e o telefone em bloco soou melhor que formatado ou dígito por dígito. O prompt não precisou mudar. Preços ficaram de fora: a recepcionista só cuida da agenda.*
+- [x] Preencher ADR #1 (STT) e #3 (TTS) com os números que você mediu.
 
 **Perguntas**
 1. Por que o Whisper "normal" é ruim para conversa em tempo real, mesmo sendo muito preciso?
