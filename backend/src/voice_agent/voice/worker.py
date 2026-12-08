@@ -33,11 +33,11 @@ async def entrypoint(ctx: agents.JobContext):
     
     agent = Receptionist(conn)
     session = AgentSession(
-        stt=deepgram.STT(model="nova-3", language="pt-BR"),
+        stt=deepgram.STT(model="nova-3", language="pt-BR", smart_format=True),
         llm=openai.responses.LLM(model=OPENAI_MODEL, store=False),
-        tts=elevenlabs.TTS(voice_id="JBFqnCBsd6RMkjVDRZzb", model="eleven_v4_turbo"),
+        tts=elevenlabs.TTS(voice_id="JBFqnCBsd6RMkjVDRZzb", model="eleven_v4_turbo", language="pt"),
         turn_handling=TurnHandlingOptions(
-            turn_detection=inference.TurnDetector(),
+            turn_detection=inference.TurnDetector(version="v1-mini"),
         ),
         max_tool_steps=5
     )
