@@ -216,7 +216,7 @@ Base da etapa 04 do guia (AI engineering):
 **Tarefas**
 - [x] **Antes de ligar a voz**: identificar o agendamento por telefone + horário atual, e não pelo `appointment_id` (ADR #11). *Achado #9 da Fase 3, adiado de lá: com dois agendamentos no histórico, a LLM misturou os UUIDs. Aqui o modelo vai ser trocado por um mais rápido, e um modelo menor tende a errar mais ao reescrever um id. Muda `cancelar` e `remarcar`.*
 - [x] Rodar o exemplo mínimo de agente do LiveKit e conversar com ele pelo playground do LiveKit.
-- [ ] Trocar o prompt e as ferramentas do exemplo pelos seus (Fase 3). As ferramentas continuam chamando a mesma camada de domínio.
+- [x] Trocar o prompt e as ferramentas do exemplo pelos seus (Fase 3). As ferramentas continuam chamando a mesma camada de domínio.
 - [ ] Configurar STT, LLM e TTS escolhidos, com VAD e detecção de fim de turno.
 - [ ] Testar interrupção: começar a falar enquanto o agente fala.
 - [ ] Registrar a transcrição em `messages` usando os eventos da sessão do LiveKit. *Com as mesmas funções de `db/conversations.py` (ADR #12); o `room_name` passa a ser o nome real da sala.*
