@@ -102,7 +102,7 @@ async def find_appointments(
 
 async def cancel_appointment(
     conn: psycopg.AsyncConnection,
-    appointment_id: UUID,
+    starts_at: datetime,
     patient_phone: str,
     now: datetime,
 ) -> None:
@@ -110,7 +110,9 @@ async def cancel_appointment(
     phone = normalize_phone(patient_phone)
 
     async with conn.transaction():
-        appointment_canceled = await set_appointment_canceled(conn, appointment_id, phone, now)
+        appointment_canceled = await set_appointment_canceled(
+            conn, starts_at=starts_at, phone=phone, now=now
+        )
 
     if appointment_canceled is None:
         raise AppointmentNotFound("Nenhum agendamento encontrado")
@@ -118,7 +120,7 @@ async def cancel_appointment(
 
 async def reschedule_appointment(
     conn: psycopg.AsyncConnection,
-    appointment_id: UUID,
+    starts_at: datetime,
     patient_phone: str,
     new_starts_at: datetime,
     now: datetime,
@@ -128,14 +130,16 @@ async def reschedule_appointment(
     phone = normalize_phone(patient_phone)
 
     async with conn.transaction():
-        old_appointment = await fetch_upcoming_appointment(conn, appointment_id, phone, now)
+        old_appointment = await fetch_upcoming_appointment(
+            conn, starts_at=starts_at, phone=phone, now=now
+        )
         if old_appointment is None:
             raise AppointmentNotFound("Nenhum agendamento encontrado")
         patient_name, service_name = old_appointment
         # Cancela ANTES de agendar: o horário antigo ainda "booked" bloquearia um
         # novo que se sobrepõe a ele (ex.: avaliação de 40 min, 15:00 -> 15:30).
         # Se o agendamento falhar, a transação desfaz o cancelamento também.
-        await cancel_appointment(conn, appointment_id, phone, now)
+        await cancel_appointment(conn, starts_at=starts_at, patient_phone=phone, now=now)
         new_appointment_id = await book_appointment(conn, service_name, new_starts_at, patient_name, phone, now, tz)
 
     return new_appointment_id

@@ -8,11 +8,12 @@ O que ele prova, em ordem:
   2. find_appointments acha o agendamento mesmo com o telefone em outro formato;
   3. outro telefone não vê nada;
   4. cancelar com o telefone ERRADO não cancela (e o agendamento continua lá);
-  5. cancelar um id que não existe dá exatamente o MESMO erro do item 4;
+  5. cancelar um horário sem agendamento dá exatamente o MESMO erro do item 4;
   6. cancelar com o telefone certo funciona e o agendamento some da busca;
   7. cancelar de novo dá erro (já não está 'booked');
   8. o horário cancelado ficou livre: dá para agendar nele de novo;
-  9. não dá para cancelar o que já aconteceu.
+  9. não dá para cancelar o que já aconteceu;
+ 10. com dois agendamentos do mesmo telefone, o horário escolhe qual cancelar.
 
 Tudo o que o script cria é apagado no fim (bloco finally).
 """
@@ -20,7 +21,7 @@ Tudo o que o script cria é apagado no fim (bloco finally).
 import asyncio
 import os
 from datetime import datetime
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import psycopg
 
@@ -40,6 +41,8 @@ from voice_agent.use_cases.scheduling import (
 NOW = datetime(2099, 1, 3, 20, 0, tzinfo=CLINIC_TZ)
 AFTER_THE_APPOINTMENT = datetime(2099, 1, 6, 8, 0, tzinfo=CLINIC_TZ)  # terça: a consulta já passou
 SLOT = datetime(2099, 1, 5, 10, 0, tzinfo=CLINIC_TZ)
+EMPTY_SLOT = datetime(2099, 1, 5, 11, 0, tzinfo=CLINIC_TZ)
+OTHER_SLOT = datetime(2099, 1, 5, 14, 0, tzinfo=CLINIC_TZ)
 
 OWNER_PHONE = "(19) 90000-1234"
 SAME_PHONE_OTHER_FORMAT = "+55 19 90000 1234"
@@ -99,26 +102,26 @@ async def main() -> None:
 
         # 4 e 5. Tentativas que não podem cancelar ----------------------------
         # Repare que as DUAS mensagens são iguais: quem tenta não descobre se o
-        # id existe (proteção contra enumeração).
+        # horário tem agendamento (proteção contra enumeração).
         print("\n4 e 5. tentativas indevidas:")
         await expect_not_found(
-            "telefone errado", cancel_appointment(conn, appointment_id, STRANGER_PHONE, NOW)
+            "telefone errado", cancel_appointment(conn, SLOT, STRANGER_PHONE, NOW)
         )
         await expect_not_found(
-            "id inexistente", cancel_appointment(conn, uuid4(), OWNER_PHONE, NOW)
+            "horário sem agendamento", cancel_appointment(conn, EMPTY_SLOT, OWNER_PHONE, NOW)
         )
         found = await find_appointments(conn, OWNER_PHONE, NOW)
         print(f"   {'✅' if len(found) == 1 else '❌'} o agendamento continua lá: {show(found)}")
 
         # 6 e 7. Cancelar de verdade ------------------------------------------
         print("\n6. cancela com o telefone certo:")
-        await cancel_appointment(conn, appointment_id, OWNER_PHONE, NOW)
+        await cancel_appointment(conn, SLOT, OWNER_PHONE, NOW)
         found = await find_appointments(conn, OWNER_PHONE, NOW)
         print(f"   {'✅' if not found else '❌'} cancelado; a busca agora mostra: {show(found)}")
 
         print("\n7. cancela o mesmo de novo:")
         await expect_not_found(
-            "já cancelado", cancel_appointment(conn, appointment_id, OWNER_PHONE, NOW)
+            "já cancelado", cancel_appointment(conn, SLOT, OWNER_PHONE, NOW)
         )
 
         # 8. O horário voltou a ficar livre -------------------------------------
@@ -142,8 +145,27 @@ async def main() -> None:
         print("\n9. tenta cancelar depois que a consulta já aconteceu:")
         await expect_not_found(
             "já passou",
-            cancel_appointment(conn, second_id, OWNER_PHONE, AFTER_THE_APPOINTMENT),
+            cancel_appointment(conn, SLOT, OWNER_PHONE, AFTER_THE_APPOINTMENT),
         )
+
+        # 10. O achado #9 da Fase 3 ------------------------------------------
+        print("\n10. dois agendamentos do mesmo telefone; cancela só o das 14:00:")
+        third_id = await book_appointment(
+            conn=conn,
+            service_name="retorno",
+            starts_at=OTHER_SLOT,
+            patient_name="TESTE check_cancel 3",
+            patient_phone=OWNER_PHONE,
+            now=NOW,
+            tz=CLINIC_TZ,
+        )
+        created.append(third_id)
+        found = await find_appointments(conn, OWNER_PHONE, NOW)
+        print(f"   {'✅' if len(found) == 2 else '❌'} antes: {show(found)}")
+        await cancel_appointment(conn, OTHER_SLOT, OWNER_PHONE, NOW)
+        found = await find_appointments(conn, OWNER_PHONE, NOW)
+        kept_only_the_10h = [starts_at for _id, _service, starts_at in found] == [SLOT]
+        print(f"   {'✅' if kept_only_the_10h else '❌'} depois: {show(found)}")
 
     finally:
         # Limpeza: apaga as linhas criadas, inclusive a cancelada. Aqui é um

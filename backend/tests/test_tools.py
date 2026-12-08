@@ -152,7 +152,7 @@ def test_listar_horarios_devolve_dict_com_texto(monkeypatch):
     assert "09:00" in json.dumps(answer)
 
 
-def test_agendar_devolve_dict_com_o_id_em_texto(monkeypatch):
+def test_agendar_devolve_o_horario_e_nao_o_id(monkeypatch):
     booked_id = UUID("12345678-1234-5678-1234-567812345678")
 
     async def fake_book_appointment(**kwargs):
@@ -171,8 +171,12 @@ def test_agendar_devolve_dict_com_o_id_em_texto(monkeypatch):
         },
     )
 
-    assert isinstance(answer, dict)
-    assert str(booked_id) in json.dumps(answer)
+    # ADR #11: a LLM não vê id nenhum.
+    assert answer == {
+        "status": "booked",
+        "service_name": "consulta",
+        "starts_at": "2026-12-07T09:00",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -257,17 +261,15 @@ def test_buscar_devolve_uma_ficha_por_agendamento_no_horario_da_clinica(monkeypa
 
     answer = call_tool("buscar_agendamentos", {"patient_phone": PHONE})
 
-    # Uma LISTA de fichas, cada uma com id, serviço e horário juntos.
+    # Uma LISTA de fichas, cada uma com serviço e horário juntos, sem id (ADR #11).
     assert answer["appointments"] == [
         {
-            "appointment_id": str(APPOINTMENT_ID),
             "service_name": "consulta",
-            "starts_at": "2026-12-07 09:00",  # 12:00 UTC = 09:00 em São Paulo
+            "starts_at": "2026-12-07T09:00",  # 12:00 UTC = 09:00 em São Paulo
         },
         {
-            "appointment_id": str(UUID(int=2)),
             "service_name": "retorno",
-            "starts_at": "2026-12-08 14:30",  # 17:30 UTC = 14:30 em São Paulo
+            "starts_at": "2026-12-08T14:30",  # 17:30 UTC = 14:30 em São Paulo
         },
     ]
 
@@ -296,7 +298,7 @@ def test_buscar_nao_devolve_o_telefone(monkeypatch):
     assert PHONE not in json.dumps(answer)
 
 
-def test_cancelar_entrega_um_uuid_para_o_use_case(monkeypatch):
+def test_cancelar_entrega_um_datetime_para_o_use_case(monkeypatch):
     received = {}
 
     async def fake_cancel_appointment(**kwargs):
@@ -307,17 +309,38 @@ def test_cancelar_entrega_um_uuid_para_o_use_case(monkeypatch):
 
     answer = call_tool(
         "cancelar",
-        {"appointment_id": str(APPOINTMENT_ID), "patient_phone": PHONE},
+        {"starts_at": "2026-12-07T09:00", "patient_phone": PHONE},
     )
 
-    assert received["appointment_id"] == APPOINTMENT_ID
-    assert isinstance(received["appointment_id"], UUID)  # UUID, não texto
-    assert answer == {"status": "canceled", "appointment_id": str(APPOINTMENT_ID)}
+    assert received["starts_at"] == datetime(2026, 12, 7, 9, 0, tzinfo=CLINIC_TZ)
+    assert answer == {"status": "canceled", "starts_at": "2026-12-07T09:00"}
 
 
-def test_cancelar_com_id_invalido_vira_erro_sem_tocar_no_banco():
-    # conn=None: o UUID("abc") falha no handler, antes de chegar no use case.
-    answer = call_tool("cancelar", {"appointment_id": "abc", "patient_phone": PHONE})
+def test_starts_at_de_buscar_serve_direto_no_cancelar(monkeypatch):
+    # O contrato da ADR #11: o texto que sai de buscar_agendamentos, copiado
+    # sem mudança, chega ao use case como o MESMO instante que está no banco.
+    in_db = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
+    received = {}
+
+    async def fake_find_appointments(**kwargs):
+        return [(APPOINTMENT_ID, "consulta", in_db)]
+
+    async def fake_cancel_appointment(**kwargs):
+        received.update(kwargs)
+
+    monkeypatch.setattr(handlers, "find_appointments", fake_find_appointments)
+    monkeypatch.setattr(handlers, "cancel_appointment", fake_cancel_appointment)
+
+    found = call_tool("buscar_agendamentos", {"patient_phone": PHONE})
+    copied = found["appointments"][0]["starts_at"]
+    call_tool("cancelar", {"starts_at": copied, "patient_phone": PHONE})
+
+    assert received["starts_at"] == in_db
+
+
+def test_cancelar_com_horario_invalido_vira_erro_sem_tocar_no_banco():
+    # conn=None: o parse_starts_at falha no handler, antes de chegar no use case.
+    answer = call_tool("cancelar", {"starts_at": "segunda às 9h", "patient_phone": PHONE})
 
     assert answer["status"] == "error"
     assert answer["error_type"] == "InvalidArgument"
@@ -331,7 +354,7 @@ def test_cancelar_agendamento_que_nao_existe_vira_erro_com_dica(monkeypatch):
 
     answer = call_tool(
         "cancelar",
-        {"appointment_id": str(APPOINTMENT_ID), "patient_phone": PHONE},
+        {"starts_at": "2026-12-07T09:00", "patient_phone": PHONE},
     )
 
     # AppointmentNotFound é filho de ValueError: este teste também protege a
@@ -343,21 +366,19 @@ def test_cancelar_agendamento_que_nao_existe_vira_erro_com_dica(monkeypatch):
 # 6. remarcar
 # ---------------------------------------------------------------------------
 
-# Id DIFERENTE do APPOINTMENT_ID de propósito: se o handler devolvesse o id
-# antigo por engano, os dois seriam iguais e o teste não perceberia.
 NEW_APPOINTMENT_ID = UUID("87654321-4321-8765-4321-876543218765")
 
 # Argumentos válidos, com as chaves copiadas do schema (schemas.py), não do
 # handler. Assim o teste confere o contrato que a LLM de fato enxerga: foi
 # por ler "starts_at" em vez de "new_starts_at" que o handler quebrou.
 REMARCAR_ARGS = {
-    "appointment_id": str(APPOINTMENT_ID),
+    "starts_at": "2026-12-11T13:00",
     "patient_phone": PHONE,
     "new_starts_at": "2026-12-14T09:00",
 }
 
 
-def test_remarcar_entrega_uuid_e_datetime_e_devolve_o_id_novo(monkeypatch):
+def test_remarcar_entrega_dois_datetimes_e_devolve_o_horario_novo(monkeypatch):
     received = {}
 
     async def fake_reschedule_appointment(**kwargs):
@@ -371,26 +392,24 @@ def test_remarcar_entrega_uuid_e_datetime_e_devolve_o_id_novo(monkeypatch):
     answer = call_tool("remarcar", REMARCAR_ARGS)
 
     # O handler converteu texto -> tipos Python antes de chamar o use case.
-    assert received["appointment_id"] == APPOINTMENT_ID
-    assert isinstance(received["appointment_id"], UUID)  # UUID, não texto
+    assert received["starts_at"] == datetime(2026, 12, 11, 13, 0, tzinfo=CLINIC_TZ)
     assert received["new_starts_at"] == datetime(2026, 12, 14, 9, 0, tzinfo=CLINIC_TZ)
     assert received["tz"] == CLINIC_TZ
 
-    # A resposta INTEIRA com ==, e não só "o id aparece no texto": assim pega
-    # de uma vez status errado ("canceled"), id antigo e horário fora do formato.
+    # A resposta INTEIRA com ==: pega de uma vez status errado ("canceled"),
+    # o horário antigo no lugar do novo, horário fora do formato e id vazando.
     assert answer == {
         "status": "rescheduled",
-        "appointment_id": str(NEW_APPOINTMENT_ID),
-        "starts_at": "2026-12-14 09:00",
+        "starts_at": "2026-12-14T09:00",
     }
 
 
-def test_remarcar_com_id_invalido_vira_erro_sem_tocar_no_banco():
-    # Sem monkeypatch e com conn=None: se o UUID("abc") NÃO falhasse, o
-    # reschedule_appointment de verdade tentaria abrir uma transação em None e
+def test_remarcar_com_horario_invalido_vira_erro_sem_tocar_no_banco():
+    # Sem monkeypatch e com conn=None: se o parse_starts_at("abc") NÃO falhasse,
+    # o reschedule_appointment de verdade tentaria abrir uma transação em None e
     # o teste quebraria com AttributeError. Passar aqui prova que o erro
     # aconteceu no handler, antes de qualquer acesso ao banco.
-    answer = call_tool("remarcar", {**REMARCAR_ARGS, "appointment_id": "abc"})
+    answer = call_tool("remarcar", {**REMARCAR_ARGS, "starts_at": "abc"})
 
     assert answer["status"] == "error"
     assert answer["error_type"] == "InvalidArgument"
