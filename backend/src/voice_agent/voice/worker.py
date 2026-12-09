@@ -4,7 +4,7 @@ import psycopg
 from datetime import datetime
 
 from livekit import agents
-from livekit.agents import AgentServer, AgentSession, Agent, inference, room_io, TurnHandlingOptions
+from livekit.agents import AgentServer, AgentSession, Agent, inference, room_io, TurnHandlingOptions, InterruptionOptions
 from livekit.plugins import deepgram, openai, elevenlabs
 
 from voice_agent.agent.prompt import build_instructions
@@ -38,10 +38,11 @@ async def entrypoint(ctx: agents.JobContext):
         tts=elevenlabs.TTS(voice_id="JBFqnCBsd6RMkjVDRZzb", model="eleven_v4_turbo", language="pt"),
         turn_handling=TurnHandlingOptions(
             turn_detection=inference.TurnDetector(version="v1-mini"),
+            interruption = InterruptionOptions(mode = "vad", min_words=2),
         ),
         max_tool_steps=5
     )
-    
+
     await session.start(
         room=ctx.room,
         agent=agent,
