@@ -7,8 +7,9 @@ from livekit import agents
 from livekit.agents import AgentServer, AgentSession, Agent, inference, room_io, TurnHandlingOptions, InterruptionOptions
 from livekit.plugins import deepgram, openai, elevenlabs
 
-from voice_agent.agent.prompt import build_instructions
+from voice_agent.agent.prompt import CLINIC_NAME, build_instructions
 from voice_agent.domain.business_hours import CLINIC_TZ
+from voice_agent.voice.recording import ConversationRecorder
 from .tools import build_tools
 
 
@@ -43,13 +44,27 @@ async def entrypoint(ctx: agents.JobContext):
         max_tool_steps=5
     )
 
+    recorder = ConversationRecorder()
+    await recorder.start(
+        DATABASE_URL, 
+        ctx.job.room.name,
+    )
+
+    session.on("conversation_item_added", recorder.on_item_added)
+    session.on("function_tools_executed", recorder.on_tools_executed)
+    ctx.add_shutdown_callback(recorder.close)
+
     await session.start(
         room=ctx.room,
         agent=agent,
+        record=False,
+        room_options=room_io.RoomOptions(delete_room_on_close=True)
     )
 
-    await session.generate_reply(
-        instructions="Fale português do Brasil, com frases curtas, e cumprimente em português."
+    await session.say(
+        text = f"Olá, você ligou para a {CLINIC_NAME}. Esta conversa é registrada para o seu atendimento. Como posso ajudar?",
+        allow_interruptions=False,
+        add_to_chat_ctx=True
     )
 
     
