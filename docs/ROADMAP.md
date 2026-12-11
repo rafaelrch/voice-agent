@@ -222,7 +222,8 @@ Base da etapa 04 do guia (AI engineering):
 - [x] Registrar a transcrição em `messages` usando os eventos da sessão do LiveKit. *Com as mesmas funções de `db/conversations.py` (ADR #12); o `room_name` passa a ser o nome real da sala.*
 - [x] Avisar no cumprimento que a conversa é registrada (ADR #13).
 - [x] Coletar as métricas por turno (o LiveKit emite eventos de métricas) e calcular o custo da conversa ao final. Gravar em `conversations`. *Pelo `session.usage` e pelo `ChatMessage.metrics`, porque o evento de métricas está deprecated. Custo em centavos de dólar, sem a conexão do LiveKit (ADR #17). Achado: a `e2e_latency` teve mediana de 2,9 s, acima do orçamento de ~1 s. O gargalo está no tempo até o primeiro token da LLM.*
-- [ ] Fazer uma conversa completa por voz e conferir no banco: agendamento, mensagens, duração e custo.
+- [x] Fazer uma conversa completa por voz e conferir no banco: agendamento, mensagens, duração e custo.
+  *Ligação no `lk agent dev` (10/12/2026), já com `effort="low"` (ADR #18): o cumprimento com o aviso como primeira mensagem, o agendamento salvo para 14/12 às 9h, uma interrupção gravada só com o que tocou, 135 s de duração e 3,9295 centavos de dólar, refeito à mão. Achados: ela não sabe os dias de funcionamento nem a duração dos serviços (sobre o sábado, disse "não tenho essa informação"), e o nome fica gravado em minúsculas, como o STT transcreveu. Depois, a voz virou a "Lily", provisória até 31/12/2026 (ADR #3).*
 
 **Perguntas**
 1. Explique a diferença entre VAD e detecção de fim de turno.
