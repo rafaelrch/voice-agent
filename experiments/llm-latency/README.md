@@ -53,5 +53,7 @@ O que os números dizem:
 - **A primeira chamada é mais lenta**, porque abre a conexão: de 1,0 a 1,7 s. Numa rodada anterior, a
   primeira chamada pelo websocket levou 7,7 s. Na ligação, a primeira resposta teve `llm_node_ttft` de
   1,68 s, o que combina com esse custo de abrir a conexão.
-- **Fora da voz, a LLM responde em ~0,4 a 0,7 s.** Na ligação, as respostas seguintes levaram de 0,9 a
-  2,7 s. Essa diferença está no pipeline de voz, não no modelo.
+- **Fora da voz, a LLM responde em ~0,4 a 0,7 s.** Na ligação com o effort padrão, as respostas seguintes
+  levaram de 0,9 a 2,7 s, porque numa conversa real ela raciocinou mais que aqui (512 tokens de
+  raciocínio na ligação). Com `low`, a ligação de medida teve 0,41 s de mediana e 33 tokens de
+  raciocínio no total (ADR #18).
