@@ -1,5 +1,8 @@
 from datetime import datetime
+from decimal import Decimal
+from typing import Any
 import psycopg
+from psycopg.types.json import Jsonb
 from uuid import UUID
 
 
@@ -38,17 +41,26 @@ async def add_message(
 
 
 async def finish_conversation(
-    conn: psycopg.AsyncConnection, 
-    conversation_id: UUID
+    conn: psycopg.AsyncConnection,
+    conversation_id: UUID,
+    cost_cents: Decimal | None = None,
+    metrics: dict[str, Any] | None = None,
 ) -> None:
     async with conn.cursor() as cur:
         await cur.execute(
             """
             UPDATE conversations
-                set ended_at = now()
+                set ended_at = now(),
+                    duration_s = round(extract(epoch from now() - started_at))::int,
+                    cost_cents = %s,
+                    metrics = %s
                 where id = %s;
             """,
-            (conversation_id,),
+            (
+                cost_cents,
+                Jsonb(metrics) if metrics is not None else None,
+                conversation_id,
+            ),
         )
         return None
 

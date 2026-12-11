@@ -52,7 +52,7 @@ async def entrypoint(ctx: agents.JobContext):
 
     session.on("conversation_item_added", recorder.on_item_added)
     session.on("function_tools_executed", recorder.on_tools_executed)
-    ctx.add_shutdown_callback(recorder.close)
+    ctx.add_shutdown_callback(lambda: recorder.close(session.usage.model_usage))
 
     await session.start(
         room=ctx.room,
