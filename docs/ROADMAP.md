@@ -221,7 +221,7 @@ Base da etapa 04 do guia (AI engineering):
 - [x] Testar interrupção: começar a falar enquanto o agente fala.
 - [x] Registrar a transcrição em `messages` usando os eventos da sessão do LiveKit. *Com as mesmas funções de `db/conversations.py` (ADR #12); o `room_name` passa a ser o nome real da sala.*
 - [x] Avisar no cumprimento que a conversa é registrada (ADR #13).
-- [ ] Coletar as métricas por turno (o LiveKit emite eventos de métricas) e calcular o custo da conversa ao final. Gravar em `conversations`.
+- [x] Coletar as métricas por turno (o LiveKit emite eventos de métricas) e calcular o custo da conversa ao final. Gravar em `conversations`. *Pelo `session.usage` e pelo `ChatMessage.metrics`, porque o evento de métricas está deprecated. Custo em centavos de dólar, sem a conexão do LiveKit (ADR #17). Achado: a `e2e_latency` teve mediana de 2,9 s, acima do orçamento de ~1 s. O gargalo está no tempo até o primeiro token da LLM.*
 - [ ] Fazer uma conversa completa por voz e conferir no banco: agendamento, mensagens, duração e custo.
 
 **Perguntas**

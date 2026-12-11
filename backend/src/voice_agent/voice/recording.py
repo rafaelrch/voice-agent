@@ -1,14 +1,17 @@
 import asyncio
 import json
 import logging
-from collections.abc import Coroutine
+from collections.abc import Coroutine, Sequence
 from typing import Any
 from uuid import UUID
 
 import psycopg
 from livekit.agents import ConversationItemAddedEvent, FunctionToolsExecutedEvent
+from livekit.agents.metrics import ModelUsage
 
 from ..db.conversations import add_message, create_conversation, finish_conversation
+from .call_metrics import build_metrics, turn_metrics
+from .cost import PRICES, compute_cost_cents
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +21,7 @@ class ConversationRecorder:
         self.conn: psycopg.AsyncConnection | None = None
         self.conversation_id: UUID | None = None
         self.pending: set[asyncio.Task] = set()
+        self.turns: list[dict[str, Any]] = []
 
     async def start(self, database_url: str, room_name: str) -> None:
         try:
@@ -46,6 +50,9 @@ class ConversationRecorder:
         item = ev.item
         if item.type != "message" or item.role not in ("user", "assistant"):
             return
+        turn = turn_metrics(item.role, item.metrics)
+        if turn is not None:
+            self.turns.append(turn)
         text = item.text_content
         if not text:
             return
@@ -61,9 +68,13 @@ class ConversationRecorder:
             )
             self._schedule(add_message(self.conn, self.conversation_id, "tool", content))
 
-    async def close(self) -> None:
+    async def close(self, model_usage: Sequence[ModelUsage]) -> None:
         if self.conversation_id is None:
             return
         await asyncio.gather(*self.pending)
-        await self._save(finish_conversation(self.conn, self.conversation_id))
+        cost_cents = compute_cost_cents(model_usage, PRICES)
+        metrics = build_metrics(self.turns, model_usage)
+        await self._save(
+            finish_conversation(self.conn, self.conversation_id, cost_cents, metrics)
+        )
         await self.conn.close()
