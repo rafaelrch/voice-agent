@@ -12,12 +12,22 @@ export type TranscriptLine = {
   text: string;
 };
 
+export type CallError =
+  | "microphone-denied"
+  | "microphone-missing"
+  | "microphone-busy"
+  | "receptionist-unavailable"
+  | "connection";
+
 type CallViewProps = {
   state: AgentState;
   lines: TranscriptLine[];
   onStart: () => void;
   onEnd: () => void;
   audioTrack: TrackReference | undefined;
+  error: CallError | null;
+  audioBlocked: boolean;
+  onEnableAudio: () => void;
 };
 
 const STATE_LABELS: Record<AgentState, string> = {
@@ -32,6 +42,14 @@ const STATE_LABELS: Record<AgentState, string> = {
   failed: "Não foi possível conectar",
 };
 
+const ERROR_MESSAGES: Record<CallError, string> = {
+  "microphone-denied": "Permita o uso do microfone no navegador para falar com a recepcionista.",
+  "microphone-missing": "Nenhum microfone encontrado. Conecte um e tente de novo.",
+  "microphone-busy": "O microfone está sendo usado por outro programa. Feche-o e tente de novo.",
+  "receptionist-unavailable": "A recepcionista não está disponível agora. Tente de novo em instantes.",
+  connection: "Não foi possível conectar. Tente de novo em instantes.",
+};
+
 export function stateLabel(state: AgentState): string {
   return STATE_LABELS[state];
 }
@@ -40,7 +58,16 @@ export function isInCall(state: AgentState): boolean {
   return state !== "disconnected" && state !== "failed";
 }
 
-export function CallView({ state, lines, onStart, onEnd, audioTrack}: CallViewProps) {
+export function CallView({
+  state,
+  lines,
+  onStart,
+  onEnd,
+  audioTrack,
+  error,
+  audioBlocked,
+  onEnableAudio,
+}: CallViewProps) {
   const inCall = isInCall(state);
 
   return (
@@ -61,6 +88,12 @@ export function CallView({ state, lines, onStart, onEnd, audioTrack}: CallViewPr
         {stateLabel(state)}
       </p>
 
+      {error && (
+        <p role="alert" className="max-w-xs text-center text-sm text-destructive">
+          {ERROR_MESSAGES[error]}
+        </p>
+      )}
+
       {inCall ? (
         <Button size="lg" variant="destructive" onClick={onEnd}>
           Encerrar
@@ -68,6 +101,12 @@ export function CallView({ state, lines, onStart, onEnd, audioTrack}: CallViewPr
       ) : (
         <Button size="lg" onClick={onStart}>
           Falar com a recepcionista
+        </Button>
+      )}
+
+      {inCall && audioBlocked && (
+        <Button variant="outline" onClick={onEnableAudio}>
+          Ativar o som
         </Button>
       )}
 

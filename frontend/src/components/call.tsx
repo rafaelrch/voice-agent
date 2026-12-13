@@ -1,20 +1,22 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import {
   RoomAudioRenderer,
   SessionProvider,
   useAgent,
+  useAudioPlayback,
   useSession,
   useSessionContext,
   useSessionMessages,
   type ReceivedMessage,
 } from "@livekit/components-react";
-import { TokenSource } from "livekit-client";
+import { MediaDeviceFailure, TokenSource } from "livekit-client";
 
-import { CallView, type TranscriptLine } from "@/components/call-view";
+import { CallView, type CallError, type TranscriptLine } from "@/components/call-view";
 
 const TOKEN_SOURCE = TokenSource.endpoint(`${process.env.NEXT_PUBLIC_API_URL}/token`);
+const RECEPTIONIST_UNAVAILABLE: CallError = "receptionist-unavailable";
 
 export function Call() {
   const session = useSession(TOKEN_SOURCE);
@@ -33,16 +35,71 @@ function CallContent() {
   const session = useSessionContext();
   const agent = useAgent();
   const { messages } = useSessionMessages();
+  const { canPlayAudio, startAudio } = useAudioPlayback(session.room);
+  const [error, setError] = useState<CallError | null>(null);
+  const attemptRef = useRef<AbortController | null>(null);
+  const { end } = session;
+
+  useEffect(() => {
+    if (agent.state === "failed") {
+      attemptRef.current?.abort(RECEPTIONIST_UNAVAILABLE);
+      void end();
+    }
+  }, [agent.state, end]);
+
+  async function handleStart() {
+    const attempt = new AbortController();
+    attemptRef.current = attempt;
+    setError(null);
+
+    try {
+      await session.start({ signal: attempt.signal });
+    } catch (startError) {
+      if (attempt.signal.aborted) {
+        if (attempt.signal.reason === RECEPTIONIST_UNAVAILABLE) {
+          setError(RECEPTIONIST_UNAVAILABLE);
+        }
+        return;
+      }
+      setError(toCallError(startError));
+      await end();
+    }
+  }
+
+  async function handleEnd() {
+    attemptRef.current?.abort();
+    await end();
+  }
 
   return (
     <CallView
       state={agent.state}
       lines={toTranscriptLines(messages)}
-      onStart={() => session.start()}
-      onEnd={() => session.end()}
+      onStart={handleStart}
+      onEnd={handleEnd}
       audioTrack={agent.microphoneTrack}
+      error={error}
+      audioBlocked={!canPlayAudio}
+      onEnableAudio={() => startAudio()}
     />
   );
+}
+
+function toCallError(error: unknown): CallError {
+  if (!(error instanceof Error)) {
+    return "connection";
+  }
+
+  switch (MediaDeviceFailure.getFailure(error)) {
+    case MediaDeviceFailure.PermissionDenied:
+      return "microphone-denied";
+    case MediaDeviceFailure.NotFound:
+      return "microphone-missing";
+    case MediaDeviceFailure.DeviceInUse:
+      return "microphone-busy";
+    default:
+      return "connection";
+  }
 }
 
 function toTranscriptLines(messages: ReceivedMessage[]): TranscriptLine[] {
