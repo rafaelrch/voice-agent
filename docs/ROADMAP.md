@@ -244,7 +244,7 @@ Base da etapa 04 do guia (AI engineering):
 - Next.js (App Router) e os componentes React do LiveKit.
 
 **Tarefas**
-- [ ] API: endpoint que gera um token do LiveKit para uma sala nova.
+- [x] API: endpoint que gera um token do LiveKit para uma sala nova. *`POST /token` (#32): a API sorteia sala e identidade, chama sempre o `receptionist`, libera só o microfone e o token vale 5 min; pedido que tenta escolher algo recebe 422.*
 - [ ] API: endpoints de leitura (agenda do dia, lista de conversas, transcrição de uma conversa).
 - [ ] Frontend: página com o botão, estado da conexão (conectando, ouvindo, falando) e a transcrição ao vivo.
 - [ ] Frontend (opcional): página `/admin` simples com a agenda e as conversas, consumindo a API.
