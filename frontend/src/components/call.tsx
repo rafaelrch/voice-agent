@@ -1,25 +1,39 @@
 "use client";
 
-import { useState } from "react";
-import type { AgentState } from "@livekit/components-react";
+import {
+  RoomAudioRenderer,
+  SessionProvider,
+  useAgent,
+  useSession,
+  useSessionContext,
+} from "@livekit/components-react";
+import { TokenSource } from "livekit-client";
 
-import { CallView, isInCall, type TranscriptLine } from "@/components/call-view";
+import { CallView } from "@/components/call-view";
 
-const SAMPLE_LINES: TranscriptLine[] = [
-  { id: "1", speaker: "receptionist", text: "TESTE: Olá! Aqui é a recepção da Ava. Como posso ajudar?" },
-  { id: "2", speaker: "patient", text: "TESTE: Quero marcar uma consulta." },
-  { id: "3", speaker: "receptionist", text: "TESTE: Claro! Para qual dia?" },
-];
+const TOKEN_SOURCE = TokenSource.endpoint(`${process.env.NEXT_PUBLIC_API_URL}/token`);
 
 export function Call() {
-  const [state, setState] = useState<AgentState>("disconnected");
+  const session = useSession(TOKEN_SOURCE);
+
+  return (
+    <SessionProvider session={session}>
+      <RoomAudioRenderer />
+      <CallContent />
+    </SessionProvider>
+  );
+}
+
+function CallContent() {
+  const session = useSessionContext();
+  const agent = useAgent();
 
   return (
     <CallView
-      state={state}
-      lines={isInCall(state) ? SAMPLE_LINES : []}
-      onStart={() => setState("listening")}
-      onEnd={() => setState("disconnected")}
+      state={agent.state}
+      lines={[]}
+      onStart={() => session.start()}
+      onEnd={() => session.end()}
     />
   );
 }
