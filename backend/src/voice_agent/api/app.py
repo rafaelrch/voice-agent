@@ -3,6 +3,8 @@ import os
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from voice_agent.api.token import router as token_router
+
 router = APIRouter()
 
 
@@ -33,4 +35,5 @@ def create_app(allowed_origins: list[str] | None = None) -> FastAPI:
         allow_headers=["Content-Type"],
     )
     app.include_router(router)
+    app.include_router(token_router)
     return app
