@@ -1,7 +1,9 @@
+import { Call } from "@/components/call";
+
 export default function Home() {
   return (
-    <main>
-      <div>Bem vindo a Ava!</div>
+    <main className="min-h-dvh">
+      <Call />
     </main>
   );
 }
