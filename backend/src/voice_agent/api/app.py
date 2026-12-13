@@ -1,9 +1,15 @@
+import logging
 import os
 
-from fastapi import APIRouter, FastAPI
+import psycopg
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
+from voice_agent.api.admin import router as admin_router
 from voice_agent.api.token import router as token_router
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -23,6 +29,11 @@ def load_allowed_origins() -> list[str]:
     return origins
 
 
+async def database_error(request: Request, error: Exception) -> JSONResponse:
+    logger.warning("erro no banco: %s", type(error).__name__)
+    return JSONResponse(status_code=503, content={"detail": "banco indisponível"})
+
+
 def create_app(allowed_origins: list[str] | None = None) -> FastAPI:
     if allowed_origins is None:
         allowed_origins = load_allowed_origins()
@@ -34,6 +45,8 @@ def create_app(allowed_origins: list[str] | None = None) -> FastAPI:
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
     )
+    app.add_exception_handler(psycopg.Error, database_error)
     app.include_router(router)
     app.include_router(token_router)
+    app.include_router(admin_router)
     return app

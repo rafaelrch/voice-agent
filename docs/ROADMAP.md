@@ -245,7 +245,7 @@ Base da etapa 04 do guia (AI engineering):
 
 **Tarefas**
 - [x] API: endpoint que gera um token do LiveKit para uma sala nova. *`POST /token` (#32): a API sorteia sala e identidade, chama sempre o `receptionist`, libera só o microfone e o token vale 5 min; pedido que tenta escolher algo recebe 422.*
-- [ ] API: endpoints de leitura (agenda do dia, lista de conversas, transcrição de uma conversa).
+- [x] API: endpoints de leitura (agenda do dia, lista de conversas, transcrição de uma conversa). *Leitura protegida (#36): as três rotas `/admin` exigem a chave no header `X-Admin-Key`, ficam desligadas (503) sem chave configurada, abrem o banco só para leitura e devolvem os horários no fuso da clínica.*
 - [x] Frontend: página com o botão, estado da conexão (conectando, ouvindo, falando) e a transcrição ao vivo. *Página da ligação (#35): a aura segue o estado e a voz da recepcionista, a transcrição aparece ao vivo e some ao encerrar, e a tela explica as falhas (microfone, API fora do ar, recepcionista que não chega, som bloqueado).*
 - [ ] Frontend (opcional): página `/admin` simples com a agenda e as conversas, consumindo a API.
 - [ ] Limite de requisições no endpoint de token.

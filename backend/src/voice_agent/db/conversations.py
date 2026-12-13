@@ -81,3 +81,41 @@ async def fetch_messages(
         )
 
         return await cur.fetchall()
+
+
+async def fetch_conversations(
+    conn: psycopg.AsyncConnection,
+    limit: int,
+) -> list[tuple[UUID, str, datetime, datetime | None, int | None, Decimal | None, int]]:
+    async with conn.cursor() as cur:
+        await cur.execute(
+            """
+            SELECT conversations.id, conversations.room_name, conversations.started_at,
+                   conversations.ended_at, conversations.duration_s, conversations.cost_cents,
+                   count(messages.id)
+                FROM conversations
+                LEFT JOIN messages
+                ON messages.conversation_id = conversations.id
+                GROUP BY conversations.id
+                ORDER BY conversations.started_at DESC
+                LIMIT %s;
+            """,
+            (limit,),
+        )
+        return await cur.fetchall()
+
+
+async def fetch_conversation(
+    conn: psycopg.AsyncConnection,
+    conversation_id: UUID,
+) -> tuple[UUID, str, datetime, datetime | None] | None:
+    async with conn.cursor() as cur:
+        await cur.execute(
+            """
+            SELECT id, room_name, started_at, ended_at
+                FROM conversations
+                WHERE id = %s;
+            """,
+            (conversation_id,),
+        )
+        return await cur.fetchone()
