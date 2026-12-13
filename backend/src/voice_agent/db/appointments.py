@@ -99,3 +99,24 @@ async def fetch_upcoming_appointment(
         )
 
         return await cur.fetchone()
+
+
+async def fetch_appointments_between(
+    conn: psycopg.AsyncConnection,
+    start: datetime,
+    end: datetime,
+) -> list[tuple[UUID, str, str, str, datetime, datetime, str]]:
+    async with conn.cursor() as cur:
+        await cur.execute(
+            """
+            select appointments.id, appointments.patient_name, appointments.patient_phone,
+                   services.name, appointments.starts_at, appointments.ends_at, appointments.status
+                from appointments
+                inner join services
+                on appointments.service_id = services.id
+                where appointments.starts_at >= %s and appointments.starts_at < %s
+                order by appointments.starts_at asc;
+            """,
+            (start, end),
+        )
+        return await cur.fetchall()
