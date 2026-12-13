@@ -1,6 +1,6 @@
 "use client";
 
-import type { AgentState } from "@livekit/components-react";
+import type { AgentState, TrackReference } from "@livekit/components-react";
 
 import { AgentAudioVisualizerAura } from "@/components/agents-ui/agent-audio-visualizer-aura";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ type CallViewProps = {
   lines: TranscriptLine[];
   onStart: () => void;
   onEnd: () => void;
+  audioTrack: TrackReference | undefined;
 };
 
 const STATE_LABELS: Record<AgentState, string> = {
@@ -39,7 +40,7 @@ export function isInCall(state: AgentState): boolean {
   return state !== "disconnected" && state !== "failed";
 }
 
-export function CallView({ state, lines, onStart, onEnd }: CallViewProps) {
+export function CallView({ state, lines, onStart, onEnd, audioTrack}: CallViewProps) {
   const inCall = isInCall(state);
 
   return (
@@ -54,7 +55,7 @@ export function CallView({ state, lines, onStart, onEnd }: CallViewProps) {
         </p>
       </header>
 
-      <AgentAudioVisualizerAura size="lg" state={state} themeMode="light" />
+      <AgentAudioVisualizerAura size="lg" state={state} themeMode="light" audioTrack={audioTrack} />
 
       <p role="status" aria-live="polite" className="text-sm font-medium">
         {stateLabel(state)}

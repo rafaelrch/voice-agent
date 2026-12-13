@@ -34,6 +34,7 @@ function CallContent() {
       lines={[]}
       onStart={() => session.start()}
       onEnd={() => session.end()}
+      audioTrack={agent.microphoneTrack}
     />
   );
 }
