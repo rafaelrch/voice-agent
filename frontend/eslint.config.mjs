@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Agents UI code copied by shadcn: kept identical to LiveKit's source.
+    "src/components/agents-ui/**",
+    "src/hooks/agents-ui/**",
   ]),
 ]);
 
