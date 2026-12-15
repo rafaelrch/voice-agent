@@ -17,6 +17,7 @@ import { CallView, type CallError, type TranscriptLine } from "@/components/call
 
 const TOKEN_SOURCE = TokenSource.endpoint(`${process.env.NEXT_PUBLIC_API_URL}/token`);
 const RECEPTIONIST_UNAVAILABLE: CallError = "receptionist-unavailable";
+const TOKEN_RATE_LIMITED = /^Error generating token from endpoint .+: received 429 \//;
 
 export function Call() {
   const session = useSession(TOKEN_SOURCE);
@@ -88,6 +89,9 @@ function CallContent() {
 function toCallError(error: unknown): CallError {
   if (!(error instanceof Error)) {
     return "connection";
+  }
+  if (TOKEN_RATE_LIMITED.test(error.message)) {
+    return "too-many-attempts";
   }
 
   switch (MediaDeviceFailure.getFailure(error)) {
