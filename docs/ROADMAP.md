@@ -248,7 +248,7 @@ Base da etapa 04 do guia (AI engineering):
 - [x] API: endpoints de leitura (agenda do dia, lista de conversas, transcrição de uma conversa). *Leitura protegida (#36): as três rotas `/admin` exigem a chave no header `X-Admin-Key`, ficam desligadas (503) sem chave configurada, abrem o banco só para leitura e devolvem os horários no fuso da clínica.*
 - [x] Frontend: página com o botão, estado da conexão (conectando, ouvindo, falando) e a transcrição ao vivo. *Página da ligação (#35): a aura segue o estado e a voz da recepcionista, a transcrição aparece ao vivo e some ao encerrar, e a tela explica as falhas (microfone, API fora do ar, recepcionista que não chega, som bloqueado).*
 - [ ] Frontend (opcional): página `/admin` simples com a agenda e as conversas, consumindo a API.
-- [ ] Limite de requisições no endpoint de token.
+- [x] Limite de requisições no endpoint de token. *Limite do `/token` (#37): janela deslizante na memória da API, 10 pedidos a cada 10 min por IP e 60 por hora no total; quem passa recebe 429 com `Retry-After`, um pedido recusado não gasta vaga, `/health` e `/admin` ficam livres e a página avisa "muitas tentativas".*
 
 **Perguntas**
 1. Por que o navegador não pode gerar o próprio token com a chave do LiveKit?

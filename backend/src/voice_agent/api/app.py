@@ -7,6 +7,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from voice_agent.api.admin import router as admin_router
+from voice_agent.api.rate_limit import SlidingWindowLimiter
+from voice_agent.api.token import (
+    GLOBAL_LIMIT,
+    GLOBAL_WINDOW_SECONDS,
+    IP_LIMIT,
+    IP_WINDOW_SECONDS,
+)
 from voice_agent.api.token import router as token_router
 
 logger = logging.getLogger(__name__)
@@ -34,11 +41,21 @@ async def database_error(request: Request, error: Exception) -> JSONResponse:
     return JSONResponse(status_code=503, content={"detail": "banco indisponível"})
 
 
-def create_app(allowed_origins: list[str] | None = None) -> FastAPI:
+def create_app(
+    allowed_origins: list[str] | None = None,
+    ip_limiter: SlidingWindowLimiter | None = None,
+    global_limiter: SlidingWindowLimiter | None = None,
+) -> FastAPI:
     if allowed_origins is None:
         allowed_origins = load_allowed_origins()
+    if ip_limiter is None:
+        ip_limiter = SlidingWindowLimiter(limit=IP_LIMIT, window_seconds=IP_WINDOW_SECONDS)
+    if global_limiter is None:
+        global_limiter = SlidingWindowLimiter(limit=GLOBAL_LIMIT, window_seconds=GLOBAL_WINDOW_SECONDS)
 
     app = FastAPI(title="Recepcionista por voz - API")
+    app.state.ip_limiter = ip_limiter
+    app.state.global_limiter = global_limiter
     app.add_middleware(
         CORSMiddleware,
         allow_origins=allowed_origins,

@@ -2,14 +2,39 @@ import os
 import secrets
 from datetime import timedelta
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException, Request
 from livekit import api
 from pydantic import BaseModel, ConfigDict
 
+from voice_agent.api.rate_limit import SlidingWindowLimiter
+
 AGENT_NAME = "receptionist"
 TOKEN_TTL = timedelta(minutes=5)
+IP_LIMIT = 10
+IP_WINDOW_SECONDS = 600
+GLOBAL_LIMIT = 60
+GLOBAL_WINDOW_SECONDS = 3600
+GLOBAL_KEY = "global"
+UNKNOWN_CLIENT = "unknown"
 
 router = APIRouter()
+
+
+async def limit_token_requests(request: Request) -> None:
+    ip = request.client.host if request.client is not None else UNKNOWN_CLIENT
+    ip_limiter: SlidingWindowLimiter = request.app.state.ip_limiter
+    global_limiter: SlidingWindowLimiter = request.app.state.global_limiter
+
+    wait = max(ip_limiter.retry_after(ip), global_limiter.retry_after(GLOBAL_KEY))
+    if wait > 0:
+        raise HTTPException(
+            status_code=429,
+            detail="muitas tentativas: aguarde um pouco e tente de novo",
+            headers={"Retry-After": str(wait)},
+        )
+
+    ip_limiter.record(ip)
+    global_limiter.record(GLOBAL_KEY)
 
 
 def new_room_name() -> str:
@@ -50,7 +75,12 @@ class TokenResponse(BaseModel):
     participant_token: str
 
 
-@router.post("/token", status_code=201, response_model=TokenResponse)
+@router.post(
+    "/token",
+    status_code=201,
+    response_model=TokenResponse,
+    dependencies=[Depends(limit_token_requests)],
+)
 async def create_token(body: TokenRequest | None = None) -> TokenResponse:
     room_name = new_room_name()
     identity = new_participant_identity()

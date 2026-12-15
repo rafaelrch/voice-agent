@@ -1,20 +1,26 @@
-"""Testes do crachá do LiveKit (token) e da rota POST /token.
+"""Testes do crachá do LiveKit (token), da rota POST /token e do limite de pedidos dela.
 
 Chave, segredo e endereço são falsos: nada aqui fala com o LiveKit de verdade.
 """
 
+import asyncio
 import base64
 import json
 from pathlib import Path
 
 import pytest
+from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 from livekit import api
 
 from voice_agent.api.app import create_app
+from voice_agent.api.rate_limit import SlidingWindowLimiter
 from voice_agent.api.token import (
     AGENT_NAME,
+    IP_LIMIT,
+    IP_WINDOW_SECONDS,
     build_participant_token,
+    limit_token_requests,
     new_participant_identity,
     new_room_name,
 )
@@ -46,10 +52,14 @@ def token():
 
 
 @pytest.fixture
-def client(monkeypatch):
+def livekit_env(monkeypatch):
     monkeypatch.setenv("LIVEKIT_URL", FAKE_URL)
     monkeypatch.setenv("LIVEKIT_API_KEY", FAKE_KEY)
     monkeypatch.setenv("LIVEKIT_API_SECRET", FAKE_SECRET)
+
+
+@pytest.fixture
+def client(livekit_env):
     return TestClient(create_app([FRONT]))
 
 
@@ -175,3 +185,101 @@ def test_pagina_pode_pedir_cracha_pelo_navegador(client):
 
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == FRONT
+
+
+# --- Limite de pedidos -------------------------------------------------------
+
+IP_A = "203.0.113.1"
+IP_B = "203.0.113.2"
+IP_C = "203.0.113.3"
+
+
+def client_from(app, ip):
+    return TestClient(app, client=(ip, 50000))
+
+
+def test_pedido_alem_do_limite_do_ip_recebe_429(livekit_env):
+    client = client_from(create_app([FRONT]), IP_A)
+
+    statuses = [client.post("/token").status_code for _ in range(IP_LIMIT + 1)]
+
+    assert statuses == [201] * IP_LIMIT + [429]
+
+
+def test_429_diz_em_quantos_segundos_tentar_de_novo(livekit_env, clock):
+    ip_limiter = SlidingWindowLimiter(limit=IP_LIMIT, window_seconds=IP_WINDOW_SECONDS, clock=clock)
+    client = client_from(create_app([FRONT], ip_limiter=ip_limiter), IP_A)
+    for _ in range(IP_LIMIT):
+        client.post("/token")
+    clock.advance(100)
+
+    response = client.post("/token")
+
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == str(IP_WINDOW_SECONDS - 100)
+
+
+def test_outro_ip_continua_passando(livekit_env):
+    app = create_app([FRONT])
+    blocked = client_from(app, IP_A)
+    for _ in range(IP_LIMIT):
+        blocked.post("/token")
+
+    assert blocked.post("/token").status_code == 429
+    assert client_from(app, IP_B).post("/token").status_code == 201
+
+
+def test_trava_global_segura_todos_os_ips(livekit_env):
+    app = create_app([FRONT], global_limiter=SlidingWindowLimiter(limit=2, window_seconds=3600))
+
+    statuses = [client_from(app, ip).post("/token").status_code for ip in (IP_A, IP_B, IP_C)]
+
+    assert statuses == [201, 201, 429]
+
+
+def test_recusa_da_trava_global_nao_gasta_a_vaga_do_ip(livekit_env):
+    ip_limiter = SlidingWindowLimiter(limit=2, window_seconds=600)
+    app = create_app(
+        [FRONT],
+        ip_limiter=ip_limiter,
+        global_limiter=SlidingWindowLimiter(limit=1, window_seconds=3600),
+    )
+    client = client_from(app, IP_A)
+
+    assert client.post("/token").status_code == 201
+    assert client.post("/token").status_code == 429
+    assert ip_limiter.retry_after(IP_A) == 0
+
+
+@pytest.mark.parametrize("path", ["/health", "/admin/appointments"])
+def test_saude_e_admin_nao_tem_limite(livekit_env, monkeypatch, path):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    client = client_from(create_app([FRONT]), IP_A)
+
+    statuses = {client.get(path).status_code for _ in range(IP_LIMIT * 2)}
+
+    assert 429 not in statuses
+    assert client.post("/token").status_code == 201
+
+
+def test_429_nao_vaza_nada_e_o_navegador_consegue_ler(livekit_env):
+    client = client_from(create_app([FRONT]), IP_A)
+    for _ in range(IP_LIMIT):
+        client.post("/token")
+
+    response = client.post("/token", headers={"Origin": FRONT})
+
+    assert response.status_code == 429
+    assert set(response.json()) == {"detail"}
+    assert IP_A not in response.text
+    assert response.headers["access-control-allow-origin"] == FRONT
+
+
+def test_pedidos_sem_ip_dividem_o_mesmo_caderno():
+    app = create_app([FRONT], ip_limiter=SlidingWindowLimiter(limit=1, window_seconds=600))
+
+    asyncio.run(limit_token_requests(Request({"type": "http", "app": app})))
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(limit_token_requests(Request({"type": "http", "app": app})))
+
+    assert refused.value.status_code == 429

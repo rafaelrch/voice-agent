@@ -17,6 +17,7 @@ export type CallError =
   | "microphone-missing"
   | "microphone-busy"
   | "receptionist-unavailable"
+  | "too-many-attempts"
   | "connection";
 
 type CallViewProps = {
@@ -47,6 +48,7 @@ const ERROR_MESSAGES: Record<CallError, string> = {
   "microphone-missing": "Nenhum microfone encontrado. Conecte um e tente de novo.",
   "microphone-busy": "O microfone está sendo usado por outro programa. Feche-o e tente de novo.",
   "receptionist-unavailable": "A recepcionista não está disponível agora. Tente de novo em instantes.",
+  "too-many-attempts": "Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.",
   connection: "Não foi possível conectar. Tente de novo em instantes.",
 };
 
