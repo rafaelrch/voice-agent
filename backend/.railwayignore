@@ -1,0 +1,10 @@
+# O que o "railway up" NÃO envia para o Railway (além do .gitignore).
+# Segredos ficam no painel do Railway, nunca no upload.
+.env
+.env.*
+.venv/
+tests/
+scripts/
+__pycache__/
+*.py[cod]
+.pytest_cache/

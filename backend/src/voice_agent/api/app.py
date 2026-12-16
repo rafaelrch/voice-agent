@@ -60,7 +60,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=allowed_origins,
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "X-Admin-Key"],
     )
     app.add_exception_handler(psycopg.Error, database_error)
     app.include_router(router)

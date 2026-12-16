@@ -17,6 +17,7 @@ import json
 from datetime import UTC, date, datetime
 from uuid import UUID
 
+import psycopg
 import pytest
 
 from voice_agent.domain.business_hours import CLINIC_TZ
@@ -224,6 +225,31 @@ def test_horario_ocupado_vira_erro_com_dica(monkeypatch):
 
     assert answer["error_type"] == "SlotUnavailable"
     assert "listar_horarios" in answer["hint"]  # a dica diz o próximo passo
+
+
+def test_erro_do_banco_vira_erro_sem_a_mensagem_do_postgres(monkeypatch, caplog):
+    # A mensagem de um erro do Postgres traz a linha recusada, com nome e
+    # telefone do paciente. Ela não pode voltar para a LLM nem ir para o log.
+    async def fake_book_appointment(**kwargs):
+        raise psycopg.errors.CheckViolation("Failing row contains (TESTE Ana, 11987654321)")
+
+    monkeypatch.setattr(handlers, "book_appointment", fake_book_appointment)
+
+    with caplog.at_level("WARNING"):
+        answer = call_tool(
+            "agendar",
+            {
+                "service_name": "consulta",
+                "starts_at": "2026-12-07T09:00",
+                "patient_name": "TESTE Ana",
+                "patient_phone": "11987654321",
+            },
+        )
+
+    assert answer["error_type"] == "DatabaseError"
+    assert "TESTE Ana" not in json.dumps(answer, ensure_ascii=False)
+    assert "CheckViolation" in caplog.text
+    assert "TESTE Ana" not in caplog.text
 
 
 def test_servico_nao_encontrado_nao_cai_no_erro_generico(monkeypatch):

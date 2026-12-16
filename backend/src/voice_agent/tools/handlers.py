@@ -1,11 +1,14 @@
 from datetime import date, datetime
 from typing import Dict, Any
+import logging
 import psycopg
 import json
 
 from ..use_cases.scheduling import book_appointment, cancel_appointment, find_appointments, list_available_slots, reschedule_appointment
 from ..domain.business_hours import CLINIC_TZ
 from ..domain.errors import AppointmentNotFound, ServiceNotFound, SlotUnavailable
+
+logger = logging.getLogger(__name__)
 
 
 def parse_day(day: str)-> date:
@@ -236,5 +239,14 @@ async def run_tool(
             "Corrija o argumento e tente de novo. Datas: AAAA-MM-DD. "
             "Horários: AAAA-MM-DDTHH:MM. Telefone: com DDD.",
         )
-    
+
+    except psycopg.Error as error:
+        logger.warning("erro no banco na ferramenta %s: %s", tool_name, type(error).__name__)
+        return _error(
+            "DatabaseError",
+            "A agenda não respondeu.",
+            "Peça desculpas e diga que não conseguiu acessar a agenda agora. "
+            "Não confirme nada; ofereça tentar de novo em instantes.",
+        )
+
     return json.dumps(result, ensure_ascii=False)

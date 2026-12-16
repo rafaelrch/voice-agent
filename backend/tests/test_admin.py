@@ -1,10 +1,11 @@
-"""Testes das rotas de leitura (/admin): agenda do dia, conversas e transcrição.
+"""Testes das rotas de leitura (/admin): agenda do dia, conversas, transcrição e painel.
 
 Sem banco: a conexão é trocada por um objeto qualquer (dependency_overrides) e as
 funções de repositório por versões falsas (monkeypatch), com dados "TESTE".
 O contador "opened" mostra se a rota chegou a abrir o banco.
 """
 
+import json
 import logging
 from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
@@ -26,6 +27,7 @@ ROUTES = [
     "/admin/appointments",
     "/admin/conversations",
     f"/admin/conversations/{CONVERSATION_ID}",
+    "/admin/stats",
 ]
 
 
@@ -72,11 +74,38 @@ def app(monkeypatch, calls):
             ("user", "TESTE fala do paciente", STARTS + timedelta(seconds=5)),
         ]
 
+    async def fake_call_rows(conn, since):
+        calls["since"] = since
+        return [
+            (STARTS, True, 120, Decimal("3.0000"), False,
+             [{"role": "user", "end_of_turn_delay": 0.4},
+              {"role": "assistant", "e2e_latency": 1.0, "llm_node_ttft": 0.5, "tts_node_ttfb": 0.3}]),
+            (STARTS, True, 60, Decimal("1.5000"), False,
+             [{"role": "assistant", "e2e_latency": 3.0, "llm_node_ttft": 2.5, "tts_node_ttfb": 0.3}]),
+            (STARTS, False, None, None, False, None),
+            (STARTS, True, 30, None, True, None),
+        ]
+
+    async def fake_tool_rows(conn, since):
+        arguments = '{"patient_name": "TESTE Paciente", "patient_phone": "11988880009"}'
+        return [
+            (STARTS, json.dumps({"name": "agendar", "arguments": arguments,
+                                 "output": '{"status": "booked"}'})),
+            (STARTS, json.dumps({"name": "agendar", "arguments": arguments,
+                                 "output": '{"status": "error", "error_type": "SlotUnavailable"}'})),
+            (STARTS, json.dumps({"name": "listar_horarios", "arguments": "{}",
+                                 "output": '{"available_times": []}'})),
+            (STARTS, json.dumps({"name": "buscar_agendamentos", "arguments": arguments,
+                                 "output": "An internal error occurred"})),
+        ]
+
     application.dependency_overrides[admin.get_conn] = fake_conn
     monkeypatch.setattr(admin, "fetch_appointments_between", fake_appointments)
     monkeypatch.setattr(admin, "fetch_conversations", fake_conversations)
     monkeypatch.setattr(admin, "fetch_conversation", fake_conversation)
     monkeypatch.setattr(admin, "fetch_messages", fake_messages)
+    monkeypatch.setattr(admin, "fetch_call_rows", fake_call_rows)
+    monkeypatch.setattr(admin, "fetch_tool_rows", fake_tool_rows)
     return application
 
 
@@ -145,17 +174,38 @@ def test_rotas_abertas_continuam_sem_chave(app):
     assert "security" not in paths["/token"]["post"]
 
 
-def test_navegador_nao_pode_mandar_a_chave(client):
-    response = client.options(
-        "/admin/conversations",
+def preflight_with_key(client, origin):
+    return client.options(
+        "/admin/stats",
         headers={
-            "Origin": FRONT,
+            "Origin": origin,
             "Access-Control-Request-Method": "GET",
             "Access-Control-Request-Headers": "X-Admin-Key",
         },
     )
 
+
+def test_pagina_pode_mandar_a_chave_pelo_navegador(client, calls):
+    response = preflight_with_key(client, FRONT)
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == FRONT
+    assert "x-admin-key" in response.headers["access-control-allow-headers"].lower()
+    assert calls["opened"] == 0
+
+
+def test_origem_estranha_continua_barrada_mesmo_com_a_chave(client):
+    response = preflight_with_key(client, "http://site-estranho.com")
+
     assert response.status_code == 400
+    assert "access-control-allow-origin" not in response.headers
+
+
+def test_resposta_com_a_chave_sai_carimbada_para_a_pagina(client):
+    response = client.get("/admin/stats", headers={**with_key(), "Origin": FRONT})
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == FRONT
 
 
 # --- Agenda do dia -----------------------------------------------------------
@@ -250,6 +300,70 @@ def test_id_que_nao_e_uuid_recebe_422(client):
     assert response.status_code == 422
 
 
+# --- Painel ------------------------------------------------------------------
+
+
+def test_painel_formato_e_numeros(client, calls):
+    response = client.get("/admin/stats", headers=with_key())
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {"period", "calls", "latency", "cost", "tools", "daily"}
+    assert body["period"]["days"] == 30
+    assert body["calls"] == {"total": 4, "finished": 3, "unfinished": 1, "text_chats": 1}
+    assert body["latency"]["unit"] == "s"
+    assert body["latency"]["e2e_latency"] == {"n": 2, "median": 2.0, "p90": 2.8, "max": 3.0}
+    assert body["latency"]["end_of_turn_delay"]["median"] == 0.4
+    assert body["cost"] == {
+        "currency": "USD",
+        "unit": "centavos de dólar",
+        "priced_calls": 2,
+        "total_cents": 4.5,
+        "minutes": 3.0,
+        "per_minute_cents": 1.5,
+    }
+    assert body["tools"]["calls"] == 4
+    assert body["tools"]["errors"] == 2
+    assert body["tools"]["error_rate"] == 0.5
+    by_tool = {tool["name"]: tool for tool in body["tools"]["by_tool"]}
+    assert by_tool["agendar"]["error_types"] == {"SlotUnavailable": 1}
+    assert by_tool["buscar_agendamentos"]["error_types"] == {"UnexpectedError": 1}
+    assert body["daily"][0]["day"] == "2026-12-14"
+
+
+def test_painel_nao_traz_dado_de_paciente(client):
+    response = client.get("/admin/stats", headers=with_key())
+
+    assert "TESTE" not in response.text
+    assert "11988880009" not in response.text
+
+
+def test_painel_usa_30_dias_contando_hoje(client, calls):
+    response = client.get("/admin/stats", headers=with_key())
+
+    today = datetime.now(CLINIC_TZ).date()
+    since = calls["since"]
+    assert since == datetime.combine(today - timedelta(days=29), time.min, tzinfo=CLINIC_TZ)
+    assert response.json()["period"]["since"] == since.isoformat()
+
+
+def test_painel_aceita_outro_periodo(client, calls):
+    response = client.get("/admin/stats", params={"days": 7}, headers=with_key())
+
+    assert response.status_code == 200
+    assert response.json()["period"]["days"] == 7
+    today = datetime.now(CLINIC_TZ).date()
+    assert calls["since"].date() == today - timedelta(days=6)
+
+
+@pytest.mark.parametrize("days", ["0", "91", "muitos"])
+def test_periodo_fora_da_faixa_recebe_422(client, calls, days):
+    response = client.get("/admin/stats", params={"days": days}, headers=with_key())
+
+    assert response.status_code == 422
+    assert "since" not in calls
+
+
 # --- Erro no banco -----------------------------------------------------------
 
 
@@ -266,3 +380,15 @@ def test_erro_do_banco_vira_503_sem_vazar_a_mensagem(monkeypatch, client, caplog
     assert response.json() == {"detail": "banco indisponível"}
     assert "OperationalError" in caplog.text
     assert "linha recusada" not in caplog.text
+
+
+def test_erro_do_banco_no_painel_vira_503(monkeypatch, client):
+    async def broken(conn, since):
+        raise psycopg.OperationalError("TESTE linha recusada com dado de paciente")
+
+    monkeypatch.setattr(admin, "fetch_tool_rows", broken)
+
+    response = client.get("/admin/stats", headers=with_key())
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "banco indisponível"}

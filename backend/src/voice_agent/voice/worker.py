@@ -9,6 +9,7 @@ from livekit.plugins import deepgram, openai, elevenlabs
 
 from voice_agent.agent.prompt import CLINIC_NAME, build_instructions
 from voice_agent.domain.business_hours import CLINIC_TZ
+from voice_agent.voice.logging_context import add_conversation_id, start_call_logs
 from voice_agent.voice.recording import ConversationRecorder
 from .tools import build_tools
 
@@ -24,11 +25,12 @@ class Receptionist(Agent):
             tools = build_tools(conn)
             )
 
-server = AgentServer()
+server = AgentServer(num_idle_processes=1)
 
 @server.rtc_session(agent_name="receptionist")
 async def entrypoint(ctx: agents.JobContext):
-    
+    start_call_logs(ctx)
+
     conn = await psycopg.AsyncConnection.connect(DATABASE_URL, autocommit=True)
     ctx.add_shutdown_callback(conn.close)
     
@@ -49,6 +51,7 @@ async def entrypoint(ctx: agents.JobContext):
         DATABASE_URL, 
         ctx.job.room.name,
     )
+    add_conversation_id(ctx, recorder.conversation_id)
 
     session.on("conversation_item_added", recorder.on_item_added)
     session.on("function_tools_executed", recorder.on_tools_executed)
