@@ -11,6 +11,7 @@ import {
   type ConversationSummary,
   type Stats,
 } from "@/components/admin/admin-api";
+import { Agenda } from "@/components/admin/agenda";
 import { ConversationBrowser } from "@/components/admin/conversation-browser";
 import { DailyTable, StatCards, ToolTable } from "@/components/admin/stats-overview";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,9 @@ export function AdminPanel() {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<AdminErrorKind | null>(null);
+  // A agenda busca os próprios dados (tem o seletor de dia); este contador só
+  // avisa que o "Atualizar" foi clicado.
+  const [agendaRefresh, setAgendaRefresh] = useState(0);
   const requestRef = useRef<AbortController | null>(null);
 
   function forget(reason: AdminErrorKind | null) {
@@ -77,6 +81,11 @@ export function AdminPanel() {
     }
   }
 
+  function handleRefresh(key: string) {
+    setAgendaRefresh((count) => count + 1);
+    void load(key, days);
+  }
+
   if (adminKey === null || stats === null) {
     return <KeyForm loading={loading} error={error} onSubmit={(key) => load(key, days)} />;
   }
@@ -108,7 +117,7 @@ export function AdminPanel() {
               </option>
             ))}
           </select>
-          <Button variant="outline" onClick={() => load(adminKey, days)} disabled={loading}>
+          <Button variant="outline" onClick={() => handleRefresh(adminKey)} disabled={loading}>
             {loading ? "Atualizando…" : "Atualizar"}
           </Button>
           <Button variant="ghost" onClick={() => forget(null)}>
@@ -123,6 +132,7 @@ export function AdminPanel() {
         </p>
       )}
 
+      <Agenda adminKey={adminKey} refreshToken={agendaRefresh} onWrongKey={() => forget("wrong-key")} />
       <StatCards stats={stats} />
       <div className="grid gap-8 lg:grid-cols-2">
         <ToolTable stats={stats} />

@@ -19,6 +19,20 @@ const dateTime = new Intl.DateTimeFormat("pt-BR", {
   timeStyle: "short",
 });
 
+const timeOfDay = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: CLINIC_TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+});
+// en-CA formata a data como AAAA-MM-DD, o mesmo formato do <input type="date"> e da API.
+const isoDayInClinic = new Intl.DateTimeFormat("en-CA", {
+  timeZone: CLINIC_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+const weekday = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", weekday: "long" });
+
 export const EMPTY = "—";
 
 export function formatSeconds(value: number | null): string {
@@ -57,4 +71,37 @@ export function formatDuration(totalSeconds: number | null): string {
 export function formatDay(isoDay: string): string {
   const [year, month, day] = isoDay.split("-");
   return `${day}/${month}/${year}`;
+}
+
+export function formatTime(iso: string): string {
+  return timeOfDay.format(new Date(iso));
+}
+
+// "Hoje" é o dia em Brasília, não o do navegador: à noite o dia em UTC já virou.
+export function todayInClinic(): string {
+  return isoDayInClinic.format(new Date());
+}
+
+// Conta em UTC só para somar dias no calendário, sem horário de verão no meio.
+export function shiftDay(isoDay: string, delta: number): string {
+  const date = new Date(`${isoDay}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + delta);
+  return date.toISOString().slice(0, 10);
+}
+
+export function formatWeekday(isoDay: string): string {
+  return weekday.format(new Date(`${isoDay}T00:00:00Z`));
+}
+
+// Só formata o que parece um número brasileiro com DDD (10 ou 11 dígitos);
+// qualquer outra coisa aparece como foi gravada.
+export function formatPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length !== 10 && digits.length !== 11) {
+    return phone;
+  }
+  const area = digits.slice(0, 2);
+  const local = digits.slice(2);
+  const split = local.length - 4;
+  return `(${area}) ${local.slice(0, split)}-${local.slice(split)}`;
 }
