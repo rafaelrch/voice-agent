@@ -46,6 +46,11 @@ PRICES: dict[tuple[str, str], Price] = {
         output_per_million=Decimal("0.50"),
     ),
     ("ElevenLabs", "eleven_v4_turbo"): TTSPrice(per_thousand_chars=Decimal("0.04")),
+    # Voz desde 16/12/2026 (worker.build_tts): a Fish no modelo grátis, a OpenAI de reserva.
+    ("FishAudio", "s2.1-pro-free"): TTSPrice(per_thousand_chars=Decimal("0")),
+    # Estimativa: a OpenAI cobra o gpt-4o-mini-tts por token (~US$ 0,015 por minuto
+    # de fala), não por caractere. 0,015 por mil caracteres é a mesma ordem de grandeza.
+    ("api.openai.com", "gpt-4o-mini-tts"): TTSPrice(per_thousand_chars=Decimal("0.015")),
 }
 
 

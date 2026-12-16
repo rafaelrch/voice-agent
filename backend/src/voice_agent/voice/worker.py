@@ -4,8 +4,8 @@ import psycopg
 from datetime import datetime
 
 from livekit import agents
-from livekit.agents import AgentServer, AgentSession, Agent, inference, room_io, TurnHandlingOptions, InterruptionOptions
-from livekit.plugins import deepgram, openai, elevenlabs
+from livekit.agents import AgentServer, AgentSession, Agent, inference, room_io, tts, TurnHandlingOptions, InterruptionOptions
+from livekit.plugins import deepgram, fishaudio, openai
 
 from voice_agent.agent.prompt import CLINIC_NAME, build_instructions
 from voice_agent.domain.business_hours import CLINIC_TZ
@@ -16,6 +16,32 @@ from .tools import build_tools
 
 OPENAI_MODEL = os.environ["OPENAI_MODEL"]
 DATABASE_URL = os.environ["DATABASE_URL"]
+
+# Voz feminina em português da biblioteca da Fish Audio ("voz feminina", calma e
+# profissional). O modelo "-free" não gasta crédito de API (ADR #3).
+FISH_VOICE_ID = "43cb828c735a4ef680599f4409e94004"
+
+
+def build_tts() -> tts.FallbackAdapter:
+    """Voz da recepcionista: Fish Audio, com a OpenAI de reserva.
+
+    Em 16/12/2026 a cota da ElevenLabs acabou no meio de uma ligação e ela ficou
+    muda: o texto saía da LLM, mas nenhum áudio. O FallbackAdapter tenta a
+    primeira voz da lista; se ela falhar ANTES de tocar áudio (cota, chave,
+    rede), ele passa para a próxima sozinho, na mesma frase. Se falhar no meio
+    da frase, ele não troca (repetiria o que o paciente já ouviu): a frase
+    acaba ali e a próxima já sai pela reserva.
+    """
+    return tts.FallbackAdapter(
+        [
+            fishaudio.TTS(model="s2.1-pro-free", voice_id=FISH_VOICE_ID),
+            openai.TTS(
+                model="gpt-4o-mini-tts",
+                voice="coral",
+                instructions="Fale em português do Brasil, como uma recepcionista simpática e calma.",
+            ),
+        ]
+    )
 
 
 class Receptionist(Agent):
@@ -38,7 +64,7 @@ async def entrypoint(ctx: agents.JobContext):
     session = AgentSession(
         stt=deepgram.STT(model="nova-3", language="pt-BR", smart_format=True),
         llm=openai.responses.LLM(model=OPENAI_MODEL, store=False, reasoning={"effort": "low"}),
-        tts=elevenlabs.TTS(voice_id="pFZP5JQG7iQjIQuC4Bku", model="eleven_v4_turbo", language="pt"),
+        tts=build_tts(),
         turn_handling=TurnHandlingOptions(
             turn_detection=inference.TurnDetector(version="v1-mini"),
             interruption = InterruptionOptions(mode = "vad", min_words=2),
