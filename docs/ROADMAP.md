@@ -276,7 +276,7 @@ Base da etapa 04 do guia (AI engineering):
 - [x] Logs estruturados com `conversation_id` em todas as linhas.
 - [x] Apagar sozinho as conversas com mais de 90 dias (ADR #13): um job diário com `delete` em `conversations` por `started_at`. As mensagens vão junto (CASCADE).
 - [x] Um painel simples (pode ser uma consulta SQL salva no Supabase ou a página `/admin`) mostrando: latência média por turno, custo por minuto, taxa de erro de ferramentas.
-- [ ] CI no GitHub Actions rodando `pytest` a cada push.
+- [x] CI no GitHub Actions rodando `pytest` a cada push.
 
 **Pronto quando**: alguém de fora abre o link, marca um horário por voz, e você vê a conversa, a latência e o custo.
 
