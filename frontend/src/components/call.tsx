@@ -1,17 +1,20 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   RoomAudioRenderer,
   SessionProvider,
   useAgent,
   useAudioPlayback,
+  useIsSpeaking,
+  useLocalParticipant,
   useSession,
   useSessionContext,
   useSessionMessages,
   type ReceivedMessage,
+  type TrackReference,
 } from "@livekit/components-react";
-import { MediaDeviceFailure, TokenSource } from "livekit-client";
+import { MediaDeviceFailure, Track, TokenSource } from "livekit-client";
 
 import { CallView, type CallError, type TranscriptLine } from "@/components/call-view";
 
@@ -38,6 +41,17 @@ function CallContent() {
   const agent = useAgent();
   const { messages } = useSessionMessages();
   const { canPlayAudio, startAudio } = useAudioPlayback(session.room);
+  // Quem fala do lado de cá: o LiveKit marca o participante local como "falando" pelo
+  // detector de voz do servidor. A trilha do microfone faz a aura pulsar com a voz do paciente.
+  const { localParticipant, microphoneTrack } = useLocalParticipant();
+  const patientSpeaking = useIsSpeaking(localParticipant);
+  const patientTrack = useMemo<TrackReference | undefined>(
+    () =>
+      microphoneTrack
+        ? { participant: localParticipant, publication: microphoneTrack, source: Track.Source.Microphone }
+        : undefined,
+    [localParticipant, microphoneTrack],
+  );
   const [error, setError] = useState<CallError | null>(null);
   const attemptRef = useRef<AbortController | null>(null);
   const { end } = session;
@@ -80,6 +94,8 @@ function CallContent() {
       onStart={handleStart}
       onEnd={handleEnd}
       audioTrack={agent.microphoneTrack}
+      patientTrack={patientTrack}
+      patientSpeaking={patientSpeaking}
       error={error}
       audioBlocked={!canPlayAudio}
       onEnableAudio={() => startAudio()}
