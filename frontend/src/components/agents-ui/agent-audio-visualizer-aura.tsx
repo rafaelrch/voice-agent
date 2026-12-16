@@ -1,6 +1,9 @@
 'use client';
 
-import React, { useMemo, useSyncExternalStore, type ComponentProps } from 'react';
+// Modificado no agente-voz (não é mais idêntico ao do LiveKit): a velocidade e a cor
+// chegam ao shader suavizadas quadro a quadro (useSmoothUniforms), para a aura não
+// "pular" quando o estado ou quem fala muda.
+import React, { useEffect, useMemo, useRef, useSyncExternalStore, type ComponentProps } from 'react';
 import { type VariantProps, cva } from 'class-variance-authority';
 import { type LocalAudioTrack, type RemoteAudioTrack } from 'livekit-client';
 import { type AgentState, type TrackReferenceOrPlaceholder } from '@livekit/components-react';
@@ -110,7 +113,9 @@ vec2 turb(vec2 pos, float t, float it) {
   float frequency = mix(2.0, 15.0, uFrequency);
   float amplitude = uAmplitude;
   float frequencyGrowth = 1.4;
-  float animTime = t * 0.1 * uSpeed;
+  // uPhase é a soma de velocidade x tempo, feita no JavaScript. Com iTime * uSpeed, mudar a
+  // velocidade mudava a fase de uma vez e a aura dava um salto.
+  float animTime = uPhase * 0.05;
 
   const int LAYERS = 4;
   for(int i = 0; i < LAYERS; i++) {
@@ -314,6 +319,55 @@ function useDocumentThemeMode() {
   return useSyncExternalStore(subscribeToDocumentTheme, getDocumentThemeMode, getServerThemeMode);
 }
 
+// Tempo (em segundos) que a velocidade e a cor levam para chegar a ~63% do novo valor.
+const SPEED_SMOOTHING_S = 0.6;
+const COLOR_SMOOTHING_S = 0.3;
+
+type FloatUniform = { type: '1f'; value: number };
+type ColorUniform = { type: '3fv'; value: number[] };
+
+/**
+ * Suaviza, a cada quadro, a velocidade e a cor que vão para o shader.
+ * Os objetos devolvidos são sempre os mesmos e só o `value` muda: o ReactShaderToy lê o
+ * `value` a cada quadro, então nada aqui provoca render do React.
+ */
+function useSmoothUniforms(speed: number, color: number[]) {
+  const targetsRef = useRef({ speed, color });
+  const phaseRef = useRef<FloatUniform>({ type: '1f', value: 0 });
+  const colorRef = useRef<ColorUniform>({ type: '3fv', value: [...color] });
+
+  useEffect(() => {
+    targetsRef.current = { speed, color };
+  }, [speed, color]);
+
+  useEffect(() => {
+    let frame = 0;
+    let last = performance.now();
+    let currentSpeed = targetsRef.current.speed;
+
+    const tick = (now: number) => {
+      // Aba em segundo plano: o rAF para e o dt viria enorme. O limite evita um salto na volta.
+      const dt = Math.min((now - last) / 1000, 0.1);
+      last = now;
+      const target = targetsRef.current;
+
+      // Aproximação exponencial: anda uma fração fixa do que falta, independente do FPS.
+      currentSpeed += (target.speed - currentSpeed) * (1 - Math.exp(-dt / SPEED_SMOOTHING_S));
+      phaseRef.current.value += currentSpeed * dt;
+
+      const k = 1 - Math.exp(-dt / COLOR_SMOOTHING_S);
+      colorRef.current.value = colorRef.current.value.map((c, i) => c + (target.color[i] - c) * k);
+
+      frame = requestAnimationFrame(tick);
+    };
+
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  return { phase: phaseRef.current, color: colorRef.current };
+}
+
 function AuraShader({
   shape = 1.0,
   speed = 1.0,
@@ -331,7 +385,8 @@ function AuraShader({
 }: AuraShaderProps & ComponentProps<'div'>) {
   const documentThemeMode = useDocumentThemeMode();
   const themeMode = themeModeProp ?? documentThemeMode;
-  const rgbColor = useMemo(() => hexToRgb(color), [color]);
+  const rgbColor = useMemo(() => hexToRgb(color) ?? [0, 0.7, 1], [color]);
+  const smooth = useSmoothUniforms(speed, rgbColor);
   const devicePixelRatio = Math.min(globalThis.devicePixelRatio ?? 1, MAX_SHADER_PIXEL_RATIO);
 
   return (
@@ -340,8 +395,8 @@ function AuraShader({
         fs={shaderSource}
         devicePixelRatio={devicePixelRatio}
         uniforms={{
-          // Aurora wave speed
-          uSpeed: { type: '1f', value: speed },
+          // Aurora wave phase (speed x time, smoothed)
+          uPhase: smooth.phase,
           // Edge blur/softness
           uBlur: { type: '1f', value: blur },
           // Shape scale
@@ -367,7 +422,7 @@ function AuraShader({
           // Display mode: 0=dark background, 1=light background
           uMode: { type: '1f', value: themeMode === 'light' ? 1.0 : 0.0 },
           // Color
-          uColor: { type: '3fv', value: rgbColor ?? [0, 0.7, 1] },
+          uColor: smooth.color,
         }}
         onError={(error) => {
           console.error('Shader error:', error);
