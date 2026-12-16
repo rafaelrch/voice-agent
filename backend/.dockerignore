@@ -1,0 +1,25 @@
+# ==========================================================
+# .dockerignore: o que NÃO entra no "contexto de build" do Docker.
+# O contexto é a pasta enviada ao Docker no "docker build" (aqui, backend/).
+#
+# Estratégia de lista de permissão: ignora TUDO e libera só o que a
+# imagem precisa. Assim, um arquivo novo (ex.: um .env.production ou
+# uma chave esquecida na pasta) fica de fora por padrão, sem depender
+# de alguém lembrar de adicioná-lo aqui.
+# ==========================================================
+
+# 1) Ignora tudo...
+*
+
+# 2) ...e libera só o necessário para instalar e rodar o projeto.
+!pyproject.toml
+!uv.lock
+# O pyproject.toml declara readme = "README.md": o build do pacote precisa dele.
+!README.md
+!src/
+
+# 3) Dentro de src/, bytecode gerado na sua máquina não serve na imagem
+#    (outra versão de SO); o build gera o próprio.
+**/__pycache__/
+**/*.py[cod]
+**/.DS_Store

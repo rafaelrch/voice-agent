@@ -1,0 +1,60 @@
+# ==========================================================
+# compose.yaml: sobe a API e o worker juntos, na sua máquina.
+# Os dois usam a MESMA imagem (ver Dockerfile); muda só o comando.
+#
+# Uso (de dentro de backend/):
+#   docker compose up --build    # constrói a imagem e sobe os dois
+#   docker compose down          # para e remove os contêineres
+#
+# Atenção: enquanto o worker estiver no ar, ele se registra no seu projeto
+# do LiveKit Cloud como "receptionist" e pode atender chamadas de verdade.
+# ==========================================================
+name: agente-voz
+
+# Bloco reaproveitado pelos dois serviços (âncora YAML "&backend").
+x-backend: &backend
+  image: agente-voz-backend:local
+  build: .
+  # Os segredos vêm do backend/.env (fora do git e fora da imagem).
+  # O Docker NÃO tira aspas dos valores: no .env, escreva CHAVE=valor sem aspas.
+  env_file: .env
+
+services:
+  api:
+    <<: *backend
+    # Troca o comando padrão (worker) pelo uvicorn.
+    # "sh -c" existe para expandir ${PORT:-8000}: Railway e afins injetam PORT;
+    # localmente, sem PORT, usa 8000. O "$$" é o escape do compose para "$"
+    # (senão o próprio compose tentaria trocar a variável na hora de ler o arquivo).
+    # "exec" faz o uvicorn virar o processo principal e receber o SIGTERM ao parar.
+    command: ["sh", "-c", "exec uvicorn voice_agent.api.app:create_app --factory --host 0.0.0.0 --port \"$${PORT:-8000}\""]
+    ports:
+      # Só em 127.0.0.1: a API fica acessível nesta máquina, não na rede local.
+      - "127.0.0.1:8000:8000"
+    # A imagem slim não tem curl; o próprio Python faz a checagem.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      start_interval: 2s
+      retries: 3
+
+  worker:
+    <<: *backend
+    # Sem "command": usa o CMD do Dockerfile (worker em modo produção, log INFO).
+    # O worker não recebe conexões: ele mesmo abre a conexão com o LiveKit Cloud.
+    # A porta 8081 é só o health check interno ("/" responde 200 quando registrado).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 2s
+      retries: 3
+    # Limites parecidos com os de um serviço pequeno em produção (1 GB de RAM).
+    # O SDK mantém 1 processo ocioso pré-aquecido POR CPU visível: sem limite,
+    # o Docker Desktop mostra 8 CPUs => 8 processos, ~800 MB parado.
+    # Com 1 CPU: 1 processo, ~630 MB parado (medido).
+    cpus: 1
+    mem_limit: 1g

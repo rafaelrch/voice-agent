@@ -18,9 +18,10 @@ import { CallView, type CallError, type TranscriptLine } from "@/components/call
 const TOKEN_SOURCE = TokenSource.endpoint(`${process.env.NEXT_PUBLIC_API_URL}/token`);
 const RECEPTIONIST_UNAVAILABLE: CallError = "receptionist-unavailable";
 const TOKEN_RATE_LIMITED = /^Error generating token from endpoint .+: received 429 \//;
+const AGENT_CONNECT_TIMEOUT_MS = 45_000;
 
 export function Call() {
-  const session = useSession(TOKEN_SOURCE);
+  const session = useSession(TOKEN_SOURCE, { agentConnectTimeoutMilliseconds: AGENT_CONNECT_TIMEOUT_MS });
 
   return (
     <SessionProvider session={session}>
