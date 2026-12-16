@@ -70,6 +70,24 @@ export type Transcript = {
   messages: Message[];
 };
 
+// "booked" e "canceled" são os únicos que o banco aceita (check na tabela appointments).
+export type AppointmentStatus = "booked" | "canceled";
+
+export type Appointment = {
+  id: string;
+  patient_name: string;
+  patient_phone: string;
+  service: string;
+  starts_at: string;
+  ends_at: string;
+  status: AppointmentStatus;
+};
+
+export type DayAgenda = {
+  day: string;
+  appointments: Appointment[];
+};
+
 export type AdminErrorKind =
   | "wrong-key"
   | "read-disabled"
@@ -161,6 +179,12 @@ export async function fetchConversations(
 
 export function fetchTranscript(key: string, id: string, signal?: AbortSignal): Promise<Transcript> {
   return adminGet<Transcript>(`/admin/conversations/${encodeURIComponent(id)}`, key, signal);
+}
+
+// day no formato AAAA-MM-DD, já no fuso da clínica. A API devolve os horários
+// com o offset de Brasília e ordenados pelo início.
+export function fetchAgenda(key: string, day: string, signal?: AbortSignal): Promise<DayAgenda> {
+  return adminGet<DayAgenda>(`/admin/appointments?day=${encodeURIComponent(day)}`, key, signal);
 }
 
 export function toAdminError(error: unknown): AdminErrorKind {
