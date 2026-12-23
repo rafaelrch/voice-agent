@@ -26,10 +26,12 @@ build-backend = "uv_build"
 dev = [
     "httpx>=0.29.0",
     "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
 ]
 
 # Configuração do pytest.
 [tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
 # Onde procurar os testes (assim "uv run pytest" funciona sem argumentos).
 testpaths = ["tests"]
 # Coloca a pasta src/ no caminho de import do Python durante os testes.
