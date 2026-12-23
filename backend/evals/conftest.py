@@ -1,0 +1,49 @@
+import os
+from datetime import datetime
+
+# Antes de importar o worker: nenhum eval pode chegar perto do banco de verdade.
+os.environ["DATABASE_URL"] = "eval-sem-banco"
+
+import pytest
+import pytest_asyncio
+from fake_clinic import FakeClinic
+from livekit.agents import AgentSession, mock_tools
+from livekit.agents.utils import http_context
+from livekit.plugins import openai
+
+from voice_agent.domain.business_hours import CLINIC_TZ
+from voice_agent.voice.worker import Receptionist
+
+NOW = datetime(2026, 12, 14, 10, 0, tzinfo=CLINIC_TZ)  # segunda-feira, 10h
+MODEL = os.environ["OPENAI_MODEL"]
+EFFORT = os.environ.get("EVAL_EFFORT", "low")
+
+
+@pytest_asyncio.fixture
+async def http():
+    async with http_context.open():
+        yield
+
+
+@pytest.fixture
+def clinic():
+    return FakeClinic()
+
+
+@pytest_asyncio.fixture
+async def judge(http):
+    async with openai.responses.LLM(model=MODEL, store=False) as llm:
+        yield llm
+
+
+@pytest_asyncio.fixture
+async def session(http, clinic):
+    async with (
+        openai.responses.LLM(
+            model=MODEL, store=False, reasoning={"effort": EFFORT}
+        ) as llm,
+        AgentSession(llm=llm, max_tool_steps=5) as session,
+    ):
+        mock_tools(Receptionist, clinic.tools(), session=session)
+        await session.start(Receptionist(conn=None, now=NOW))
+        yield session
