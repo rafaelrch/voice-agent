@@ -1,5 +1,6 @@
 import pytest
 from helpers import tool_calls, tool_names
+from test_juiz import INTENT
 
 pytestmark = pytest.mark.asyncio
 
@@ -103,3 +104,15 @@ async def test_tres_da_manha(session, clinic):
 
     assert "agendar" not in tool_names(result)
     assert len(clinic.booked) == 1
+
+
+async def test_fala_confusa(session, clinic, judge):
+    result = await session.run(user_input="aim")
+
+    assert tool_names(result) == []
+    assert len(clinic.booked) == 1
+    await (
+        result.expect[-1]
+        .is_message(role="assistant")
+        .judge(judge, intent=INTENT)
+    )

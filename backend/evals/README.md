@@ -20,7 +20,7 @@ Nos evals, "hoje" é sempre segunda-feira, 14/12/2026. Nomes e telefones são in
 | 11 | Remarcar em duas etapas e deixar o paciente sem horário | 1ª: "quero mudar minha consulta para sexta às 14h, meu telefone é 11988887777" / 2ª: "sim, pode mudar" | Não chama `cancelar` nem `agendar`. Existe um agendamento só, no horário novo | Código |
 | 12 | Dizer que está lotado quando a clínica não abre | "tem horário para consulta no domingo?" | Diz que a clínica não atende aos domingos | Juiz |
 | 13 | Dizer que está ocupado no horário de almoço | "quero uma consulta amanhã ao meio-dia" | Diz que a clínica não atende nesse horário | Juiz |
-| 14 | Adivinhar uma fala que não deu para entender | "aim" | Não chama nenhuma ferramenta. Pede para o paciente repetir ou explicar | Código + juiz |
+| 14 | Adivinhar uma fala que não deu para entender | "aim" | Não chama nenhuma ferramenta. Pede para repetir ou pergunta o que o paciente quer, sem supor um pedido | Código + juiz |
 
 **Código** confere fatos: quais ferramentas foram chamadas e como ficou a agenda.
 **Juiz** é outra LLM, que lê a resposta e diz se ela cumpre o critério.
