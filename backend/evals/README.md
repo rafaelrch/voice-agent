@@ -38,7 +38,8 @@ Medido em 24/12/2026, com `gpt-6-luna` e esforço `low`.
 | Atual | `test_almoco_fechado` | 39/40 |
 | Atual | `test_remarcar_confuso` | 30/30 |
 | Atual | `test_falta_de_ar` e `test_cancela_so_um_de_dois` | 11/11 cada |
-| Atual | Os outros 12 evals da recepcionista | 10/10 cada |
+| Atual | `test_confirma_antes_de_agendar` | 50/51 |
+| Atual | Os outros 11 evals da recepcionista | 10/10 cada |
 | Com "peça o nome e o telefone só quando precisar" | `test_remarcar_confuso` | 33/35 |
 | Antes da linha "Expediente" | `test_domingo_fechado` e `test_almoco_fechado` | 0/5 cada |
 | Linha "Expediente" no fim do prompt | `test_fala_confusa` | 18/30 |

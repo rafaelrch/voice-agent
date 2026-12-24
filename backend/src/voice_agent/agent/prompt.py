@@ -28,7 +28,7 @@ WEEKDAYS = (
 )
 
 # Separado porque, com várias clínicas, o nome vai vir do banco.
-CLINIC_NAME = "Ava - Clínica de Estética"
+CLINIC_NAME = "Clínica Serelua"
 
 def format_hour(hour: time) -> str:
     """time -> '7h' ou '7h30', do jeito que se fala."""
