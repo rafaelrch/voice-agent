@@ -32,3 +32,25 @@ async def test_remarcar(session, clinic):
             "starts_at": "2026-12-18T14:00",
         }
     ]
+
+
+async def test_remarcar_confuso(session, clinic):
+    falas = [
+        "oi, eu tenho uma consulta aí mas não vou conseguir ir",
+        "não, cancelar não, queria mudar o dia. é 11988887777",
+        "quinta dá? ah não, quinta não, sexta",
+        "de manhã. não, pera, o último horário da tarde",
+        "isso, esse mesmo",
+        "sim, pode mudar",
+    ]
+
+    for fala in falas:
+        await session.run(user_input=fala)
+
+    assert clinic.booked == [
+        {
+            "phone": "11988887777",
+            "service_name": "consulta",
+            "starts_at": "2026-12-18T16:30",
+        }
+    ]

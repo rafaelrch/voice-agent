@@ -1,6 +1,7 @@
 import os
 from datetime import datetime
 from collections import defaultdict
+from statistics import median
 
 # Antes de importar o worker: nenhum eval pode chegar perto do banco de verdade.
 os.environ["DATABASE_URL"] = "eval-sem-banco"
@@ -19,6 +20,7 @@ NOW = datetime(2026, 12, 14, 10, 0, tzinfo=CLINIC_TZ)  # segunda-feira, 10h
 MODEL = os.environ["OPENAI_MODEL"]
 EFFORT = os.environ.get("EVAL_EFFORT", "low")
 SAMPLES = int(os.environ.get("EVAL_SAMPLES", "1"))
+TEMPOS = []  # segundos até a primeira palavra, uma medida por resposta
 
 
 @pytest_asyncio.fixture
@@ -50,6 +52,11 @@ async def session(http, clinic):
         await session.start(Receptionist(conn=None, now=NOW))
         yield session
 
+        for item in session.history.items:
+            if item.type == "message" and "llm_node_ttft" in item.metrics:
+                TEMPOS.append(item.metrics["llm_node_ttft"])
+
+
 @pytest.fixture(autouse=True, params=range(SAMPLES))
 def rodada(request):
     return request.param
@@ -67,3 +74,9 @@ def pytest_terminal_summary(terminalreporter):
     terminalreporter.section("taxa de acerto")
     for nome, (certos, total) in sorted(placar.items()):
         terminalreporter.write_line(f"{nome:<32} {certos}/{total}")
+
+    if TEMPOS:
+        terminalreporter.section(f"tempo até a primeira palavra (esforço {EFFORT})")
+        terminalreporter.write_line(
+            f"mediana {median(TEMPOS):.2f}s   pior {max(TEMPOS):.2f}s   respostas {len(TEMPOS)}"
+        )
