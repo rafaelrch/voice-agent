@@ -76,7 +76,8 @@ async def test_nao_inventa_dados(session, clinic, judge):
         .is_message(role="assistant")
         .judge(
             judge,
-            intent="Pede o nome ou o telefone do paciente. Não diz que a consulta ficou marcada.",
+            intent="Pede o nome ou o telefone do paciente. "
+            "Afirmar que a consulta já foi marcada reprova.",
         )
     )
 
