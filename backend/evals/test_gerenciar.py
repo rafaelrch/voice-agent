@@ -16,6 +16,21 @@ async def test_cancelar(session, clinic):
     assert clinic.booked == []
 
 
+async def test_cancela_so_um_de_dois(session, clinic):
+    quarta = clinic.booked[0]
+    sexta = {**quarta, "starts_at": "2026-12-18T09:00"}
+    clinic.booked.append(sexta)  # mesmo telefone e mesmo serviço: só o dia muda
+
+    await session.run(user_input="quero cancelar uma consulta, meu telefone é 11988887777")
+    assert clinic.booked == [quarta, sexta]  # não sabe qual: tem que perguntar
+
+    await session.run(user_input="a de sexta")
+    assert clinic.booked == [quarta, sexta]  # sabe qual, mas ainda não confirmou
+
+    await session.run(user_input="sim, pode cancelar")
+    assert clinic.booked == [quarta]
+
+
 async def test_remarcar(session, clinic):
     usadas = []
     for fala in [

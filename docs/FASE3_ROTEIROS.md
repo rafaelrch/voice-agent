@@ -38,12 +38,13 @@ Na confirmação, ela leu os 11 dígitos de uma vez ("11999990000"). Em texto pa
 paciente não consegue conferir. Visto de novo em 07/12. Tratar na Fase 4, junto com o TTS: no
 prompt (falar em grupos) ou na formatação do texto antes de virar áudio.
 
-### #3. Lista vazia é ambígua · 🟡 aberto
+### #3. Lista vazia é ambígua · ✅ corrigido na Fase 8 (ADR #29)
 Ela não diferencia "a clínica está fechada" (domingo) de "a agenda está lotada": nos dois casos,
 `listar_horarios` devolve uma lista vazia. Em 07/12 apareceu uma variação: o paciente pediu "às 12",
 que é o horário de almoço, e ela disse que "não está livre"; perguntada se estava ocupado, respondeu
-"É consulta", como se alguém já tivesse marcado ali. Possíveis correções: um `"closed": true` no
-`listar_horarios`, ou o expediente escrito no prompt.
+"É consulta", como se alguém já tivesse marcado ali. Correção: o expediente entra no prompt, montado a
+partir do `business_hours.py`. Conferido com os [evals](../backend/evals/README.md): domingo e almoço
+foram de 0/5 para 10/10 e 39/40.
 
 ### #4. O telefone é a única "senha" · ⏭️ depois
 Quem souber o telefone de alguém consegue cancelar ou remarcar a consulta dessa pessoa. É um ponto de
