@@ -45,9 +45,9 @@ def build_tts() -> tts.FallbackAdapter:
 
 
 class Receptionist(Agent):
-    def __init__(self, conn: psycopg.AsyncConnection) -> None:
+    def __init__(self, conn: psycopg.AsyncConnection | None, now: datetime | None = None) -> None:
         super().__init__(
-            instructions = build_instructions(datetime.now(CLINIC_TZ)),
+            instructions = build_instructions(now or datetime.now(CLINIC_TZ)),
             tools = build_tools(conn)
             )
 
