@@ -4,12 +4,12 @@ Funções puras: sem banco, sem API, sem relógio real. O "agora" é sempre
 passado pelo teste, então o resultado nunca muda.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 
 import pytest
 
-from voice_agent.agent.prompt import build_instructions, format_now
-from voice_agent.domain.business_hours import CLINIC_TZ
+from voice_agent.agent.prompt import build_instructions, format_business_hours, format_now
+from voice_agent.domain.business_hours import BUSINESS_HOURS, CLINIC_TZ
 
 FRIDAY = datetime(2026, 12, 4, 14, 32, tzinfo=CLINIC_TZ)
 
@@ -51,3 +51,17 @@ def test_instrucoes_comecam_sem_espacos_nem_linha_vazia():
 
     assert text.startswith("Você é")
     assert "\n " not in text  # nenhuma linha começa com espaço
+
+
+def test_format_business_hours_diz_blocos_minutos_e_dia_fechado():
+    hours = {day: [] for day in range(7)}
+    hours[0] = [(time(7, 0), time(12, 0)), (time(13, 30), time(18, 0))]
+
+    text = format_business_hours(hours)
+
+    assert "segunda-feira, das 7h às 12h e das 13h30 às 18h" in text
+    assert "domingo, fechado" in text
+
+
+def test_instrucoes_usam_o_expediente_do_business_hours():
+    assert format_business_hours(BUSINESS_HOURS) in build_instructions(FRIDAY)
