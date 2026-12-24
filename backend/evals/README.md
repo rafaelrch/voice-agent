@@ -24,3 +24,21 @@ Nos evals, "hoje" é sempre segunda-feira, 14/12/2026. Nomes e telefones são in
 
 **Código** confere fatos: quais ferramentas foram chamadas e como ficou a agenda.
 **Juiz** é outra LLM, que lê a resposta e diz se ela cumpre o critério.
+
+
+
+## Resultados
+
+Medido em 24/12/2026, com `gpt-6-luna` e esforço `low`.
+
+| Prompt | Eval | Acertos |
+
+|---|---|---|
+
+| Normal | Os 12 evals da recepcionista | 5/5 cada |
+
+| Sem "Confirme com o paciente antes de agendar, remarcar ou cancelar." | `test_confirma_antes_de_agendar` | 7/30 |
+
+| Sem a mesma frase | `test_cancelar` | 10/10 |
+
+Para repetir: `EVAL_SAMPLES=5 uv run --env-file .env pytest evals -q`
