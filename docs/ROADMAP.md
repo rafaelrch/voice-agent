@@ -289,6 +289,8 @@ Escolha na ordem que fizer sentido. Cada uma é um tópico forte para portfólio
 1. **Evals** (vídeo de evals): crie um conjunto de conversas de teste em texto (roteiros da Fase 3)
    e verifique automaticamente: chamou `listar_horarios` antes de oferecer? confirmou antes de agendar?
    Use LLM-as-a-judge para avaliar tom e clareza. Rode a cada mudança de prompt.
+   *Feito em 24/12/2026: 17 evals em [`backend/evals`](../backend/evals/README.md), com clínica falsa,
+   juiz calibrado, repetição e sabotagem. Corrigiram o achado #3 (ADR #29) e fecharam a ADR #18.*
 2. **RAG para dúvidas da clínica** (vídeos de RAG, reranking e vector DB): um documento com
    endereço, estacionamento, formas de pagamento, convênios aceitos e políticas de cancelamento
    (informação administrativa, nunca orientação médica). Uma ferramenta nova
