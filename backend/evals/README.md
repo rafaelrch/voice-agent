@@ -32,10 +32,11 @@ Medido em 24/12/2026, com `gpt-6-luna` e esforço `low`.
 
 | Prompt | Eval | Acertos |
 |---|---|---|
-| Atual | `test_fala_confusa` | 28/31 |
-| Atual | `test_nao_inventa_dados` | 10/10 (9/10 com o critério antigo) |
-| Atual | `test_remarcar_confuso` | 14/15 |
+| Atual | `test_fala_confusa` | 36/40 |
+| Atual | `test_almoco_fechado` | 39/40 |
+| Atual | `test_remarcar_confuso` | 30/30 |
 | Atual | Os outros 12 evals da recepcionista | 10/10 cada |
+| Com "peça o nome e o telefone só quando precisar" | `test_remarcar_confuso` | 33/35 |
 | Antes da linha "Expediente" | `test_domingo_fechado` e `test_almoco_fechado` | 0/5 cada |
 | Linha "Expediente" no fim do prompt | `test_fala_confusa` | 18/30 |
 | Sem "Confirme com o paciente antes de agendar, remarcar ou cancelar." | `test_confirma_antes_de_agendar` | 7/30 |
@@ -45,12 +46,16 @@ Para repetir: `EVAL_SAMPLES=5 uv run --env-file .env pytest evals -q`
 
 ### Esforço `low` ou `medium`
 
-As duas conversas mais confusas, com o mesmo prompt e o mesmo modelo.
+Medido com a frase antiga do nome e telefone, o mesmo prompt nos dois lados.
 
 | | `low` | `medium` |
 |---|---|---|
 | `test_muda_de_ideia` | 15/15 | 15/15 |
-| `test_remarcar_confuso` | 14/15 | 14/15 |
-| Tempo até a primeira palavra (mediana de 120 respostas) | 0,49 s | 0,64 s |
+| `test_remarcar_confuso` | 33/35 | 34/35 |
+| `test_fala_confusa` | 57/61 | 19/20 |
+| `test_almoco_fechado` | 61/61 | 18/25 |
+| Tempo até a primeira palavra (mediana de 120 respostas dos dois primeiros) | 0,49 s | 0,64 s |
 
-Para repetir: `EVAL_EFFORT=medium EVAL_SAMPLES=5 uv run --env-file .env pytest evals -k "muda_de_ideia or remarcar_confuso" -q`
+Ficou o `low` (ADR #18): o `medium` não acertou mais, demorou mais e piorou o almoço.
+
+Para repetir: `EVAL_EFFORT=medium EVAL_SAMPLES=5 uv run --env-file .env pytest evals -q`
