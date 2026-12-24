@@ -1,5 +1,6 @@
 import os
 from datetime import datetime
+from collections import defaultdict
 
 # Antes de importar o worker: nenhum eval pode chegar perto do banco de verdade.
 os.environ["DATABASE_URL"] = "eval-sem-banco"
@@ -17,6 +18,7 @@ from voice_agent.voice.worker import Receptionist
 NOW = datetime(2026, 12, 14, 10, 0, tzinfo=CLINIC_TZ)  # segunda-feira, 10h
 MODEL = os.environ["OPENAI_MODEL"]
 EFFORT = os.environ.get("EVAL_EFFORT", "low")
+SAMPLES = int(os.environ.get("EVAL_SAMPLES", "1"))
 
 
 @pytest_asyncio.fixture
@@ -47,3 +49,21 @@ async def session(http, clinic):
         mock_tools(Receptionist, clinic.tools(), session=session)
         await session.start(Receptionist(conn=None, now=NOW))
         yield session
+
+@pytest.fixture(autouse=True, params=range(SAMPLES))
+def rodada(request):
+    return request.param
+
+
+def pytest_terminal_summary(terminalreporter):
+    placar = defaultdict(lambda: [0, 0])
+    for status in ("passed", "failed"):
+        for report in terminalreporter.stats.get(status, []):
+            nome = report.nodeid.split("::")[-1].split("[")[0]
+            placar[nome][1] += 1
+            if status == "passed":
+                placar[nome][0] += 1
+
+    terminalreporter.section("taxa de acerto")
+    for nome, (certos, total) in sorted(placar.items()):
+        terminalreporter.write_line(f"{nome:<32} {certos}/{total}")
