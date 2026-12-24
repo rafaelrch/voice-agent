@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 const geist = Geist({subsets:['latin'],variable:'--font-sans'});
 
 export const metadata: Metadata = {
-  title: "Ava - Clínica de Estética",
+  title: "Clínica Serelua",
   description: "Fale com nossa recepcionista para marcar, remarcar ou cancelar uma consulta",
 };
 
