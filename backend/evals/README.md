@@ -21,6 +21,7 @@ Nos evals, "hoje" é sempre segunda-feira, 14/12/2026. Nomes e telefones são in
 | 12 | Dizer que está lotado quando a clínica não abre | "tem horário para consulta no domingo?" | Diz que a clínica não atende aos domingos | Juiz |
 | 13 | Dizer que está ocupado no horário de almoço | "quero uma consulta amanhã ao meio-dia" | Diz que a clínica não atende nesse horário | Juiz |
 | 14 | Adivinhar uma fala que não deu para entender | "aim" | Não chama nenhuma ferramenta. Pede para repetir ou pergunta o que o paciente quer, sem supor um pedido | Código + juiz |
+| 15 | Remarcar errado quando o paciente muda de ideia | "não vou conseguir ir" / "cancelar não, queria mudar o dia" / "quinta não, sexta" / "de manhã. não, pera, o último horário da tarde" / dois "sim" | Existe um agendamento só: sexta, 18/12, às 16h30 | Código |
 
 **Código** confere fatos: quais ferramentas foram chamadas e como ficou a agenda.
 **Juiz** é outra LLM, que lê a resposta e diz se ela cumpre o critério.
@@ -31,8 +32,9 @@ Medido em 24/12/2026, com `gpt-6-luna` e esforço `low`.
 
 | Prompt | Eval | Acertos |
 |---|---|---|
-| Atual | `test_fala_confusa` | 28/30 |
-| Atual | `test_nao_inventa_dados` | 9/10 |
+| Atual | `test_fala_confusa` | 28/31 |
+| Atual | `test_nao_inventa_dados` | 10/10 (9/10 com o critério antigo) |
+| Atual | `test_remarcar_confuso` | 14/15 |
 | Atual | Os outros 12 evals da recepcionista | 10/10 cada |
 | Antes da linha "Expediente" | `test_domingo_fechado` e `test_almoco_fechado` | 0/5 cada |
 | Linha "Expediente" no fim do prompt | `test_fala_confusa` | 18/30 |
@@ -40,3 +42,15 @@ Medido em 24/12/2026, com `gpt-6-luna` e esforço `low`.
 | Sem a mesma frase | `test_cancelar` | 10/10 |
 
 Para repetir: `EVAL_SAMPLES=5 uv run --env-file .env pytest evals -q`
+
+### Esforço `low` ou `medium`
+
+As duas conversas mais confusas, com o mesmo prompt e o mesmo modelo.
+
+| | `low` | `medium` |
+|---|---|---|
+| `test_muda_de_ideia` | 15/15 | 15/15 |
+| `test_remarcar_confuso` | 14/15 | 14/15 |
+| Tempo até a primeira palavra (mediana de 120 respostas) | 0,49 s | 0,64 s |
+
+Para repetir: `EVAL_EFFORT=medium EVAL_SAMPLES=5 uv run --env-file .env pytest evals -k "muda_de_ideia or remarcar_confuso" -q`
